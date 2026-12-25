@@ -1,0 +1,50 @@
+# Groundhog
+
+Groundhog drives a Silhouette cutting machine from the command line. These are the words the project uses for the
+machine, and for the ways of checking and caring for it.
+
+## Language
+
+**Cutter**:
+The Silhouette machine groundhog talks to.
+_Avoid_: Plotter, printer, device
+
+**Holder**:
+One of the cutter's two tool positions, numbered 1 and 2.
+_Avoid_: Carriage, slot
+
+**Tool**:
+What sits in a holder and touches the material, such as a blade or a pen.
+_Avoid_: Attachment
+
+### Jobs
+
+**Job**:
+Everything sent to the cutter for one piece of artwork, as an ordered list of passes. Drawing with a pen is a job too.
+_Avoid_: Plot, print
+
+**Pass**:
+One part of a job, done with a single tool and a single set of settings.
+_Avoid_: Layer, step
+
+**Material preset**:
+Named settings, such as force, speed, and depth, for using a tool on a material.
+_Avoid_: Profile, cut settings
+
+### Checking and care
+
+**Test cut**:
+A small shape cut to check settings for a material. It changes nothing stored on the cutter.
+_Avoid_: Test, calibration cut
+
+**Calibration**:
+Measuring an error in the cutter's output and correcting for it.
+_Avoid_: Adjustment, tuning
+
+**Maintenance**:
+Physical care of the cutter, such as cleaning it, replacing a blade, or positioning the carriage for access.
+_Avoid_: Service
+
+**Self-test**:
+A check that the cutter's connection, tools, and motion work.
+_Avoid_: Test, diagnostics
