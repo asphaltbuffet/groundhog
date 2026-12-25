@@ -395,6 +395,30 @@ func TestDisconnect(t *testing.T) {
 	})
 }
 
+func TestInputBeforeADisconnectIsKept(t *testing.T) {
+	t.Parallel()
+
+	errGone := errors.New("gone")
+
+	got, _, err := query(t, &cuttertest.Fake{Input: []cuttertest.Read{{Data: "CAM", Err: errGone}}})
+
+	require.ErrorIs(t, err, errGone)
+	assert.Equal(t, []cutter.Exchange{{Query: "discarded input", Received: []byte("CAM")}}, got.Exchanges)
+}
+
+func TestReplyLongerThanOneRead(t *testing.T) {
+	t.Parallel()
+
+	long := strings.Repeat("A", 2000)
+	fake := cuttertest.Ready()
+	fake.Answers[1] = cuttertest.Reply(long + "\x03")
+
+	got, _, err := query(t, fake)
+
+	require.NoError(t, err)
+	assert.Equal(t, long, got.Firmware.Value)
+}
+
 func TestExchanges(t *testing.T) {
 	t.Parallel()
 

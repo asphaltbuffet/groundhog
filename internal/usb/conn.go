@@ -19,8 +19,11 @@ type kernel interface {
 	// driver names the driver that holds an interface. The name is empty if there is none.
 	driver(iface uint16) (string, error)
 
-	// claim takes an interface, from printerDriver if need be. It fails if anything else holds it.
+	// claim takes an interface that nothing holds.
 	claim(iface uint16) error
+
+	// detachAndClaim takes an interface from printerDriver. It fails if anything else holds it.
+	detachAndClaim(iface uint16) error
 
 	release(iface uint16) error
 
@@ -44,7 +47,15 @@ type Conn struct {
 // claim takes the interface. If that fails, it closes k.
 func claim(k kernel, printer printerInterface) (*Conn, error) {
 	driver, err := k.driver(printer.number)
-	if err == nil {
+	detach := driver == printerDriver
+
+	switch {
+	case err != nil:
+	case detach:
+		err = k.detachAndClaim(printer.number)
+	default:
+		// A driver may have attached in the meantime. This fails then, instead of detaching a
+		// driver that Close wouldn't know about.
 		err = k.claim(printer.number)
 	}
 
@@ -52,7 +63,7 @@ func claim(k kernel, printer printerInterface) (*Conn, error) {
 		return nil, errors.Join(fmt.Errorf("claiming the printer interface: %w", explain(err)), k.close())
 	}
 
-	return &Conn{kernel: k, printer: printer, detached: driver == printerDriver}, nil
+	return &Conn{kernel: k, printer: printer, detached: detach}, nil
 }
 
 // Write sends p in a single transfer. If that fails, part of p may have been sent, so nothing is

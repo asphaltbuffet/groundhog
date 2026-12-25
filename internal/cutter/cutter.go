@@ -178,12 +178,13 @@ func (l link) discard(ctx context.Context) error {
 		}
 
 		data, err := l.read(ctx, time.Until(quiet))
+		stale = append(stale, data...)
+
 		if err != nil {
 			return err
 		}
 
 		if len(data) > 0 {
-			stale = append(stale, data...)
 			quiet = time.Now().Add(quietTime)
 		}
 	}

@@ -82,7 +82,14 @@ func (f *Fake) Read(p []byte, timeout time.Duration) (int, error) {
 
 	time.Sleep(next.After)
 
-	n, err := copy(p, next.Data), next.Err
+	n := copy(p, next.Data)
+	if n < len(next.Data) {
+		*next = Read{Data: next.Data[n:], Err: next.Err}
+
+		return n, nil
+	}
+
+	err := next.Err
 	f.Input = f.Input[1:]
 
 	return n, err
