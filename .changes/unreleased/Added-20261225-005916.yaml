@@ -1,0 +1,5 @@
+kind: Added
+body: '`udev-rule` prints the udev rule that lets you use the cutter without root, also as a NixOS module'
+time: 2026-12-25T00:59:16.714769667-05:00
+custom:
+    Issue: '#1'

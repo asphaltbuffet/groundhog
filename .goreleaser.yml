@@ -1,0 +1,102 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema-pro.json
+---
+version: 2
+
+before:
+  hooks:
+    - just generate
+    - ./scripts/completions.sh
+    - ./scripts/manpages.sh {{ .Version }}
+
+builds:
+  - env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    goos:
+      - linux
+    goarch:
+      - amd64
+    ldflags:
+      - -s -w -X github.com/asphaltbuffet/sealeye/version.Version={{.Version}} -X github.com/asphaltbuffet/sealeye/version.Commit={{.FullCommit}} -X github.com/asphaltbuffet/sealeye/version.Date={{.CommitDate}}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+upx:
+  - goos: [linux]
+    enabled: true
+    compress: best
+
+archives:
+  - formats: [tgz]
+    name_template: >-
+      {{ .ProjectName }}-
+      {{- .Version }}-
+      {{- .Os }}-
+      {{- if eq .Arch "amd64" }}x86_64
+      {{- else }}{{ .Arch }}{{ end }}
+    files:
+      - info:
+          owner: root
+          group: root
+          mode: 0644
+          mtime: "{{ .CommitDate }}"
+      - src: CHANGELOG*
+      - src: README*
+      - src: LICENSE*
+
+checksum:
+  name_template: "checksums.txt"
+
+snapshot:
+  version_template: "{{ .Version }}-snapshot"
+
+# Release notes come from changie, through --release-notes in release.yml.
+# Disabling the changelog would also discard that file.
+changelog:
+  use: git
+
+release:
+  github:
+    owner: asphaltbuffet
+    name: groundhog
+  prerelease: auto
+  mode: replace
+
+announce:
+  skip: true
+
+nfpms:
+  - file_name_template: "{{ .ConventionalFileName }}"
+    id: packages
+    homepage: https://github.com/asphaltbuffet/groundhog
+    description: |-
+      Communicate with Silhouette cutters from the command line.
+    maintainer: Ben Lechlitner <otherland@gmail.com>
+    license: GPL-3.0-or-later
+    vendor: asphaltbuffet
+    bindir: /usr/bin
+    section: utils
+    contents:
+      - src: ./completions/groundhog.bash
+        dst: /usr/share/bash-completion/completions/groundhog
+        file_info:
+          mode: 0644
+      - src: ./completions/groundhog.fish
+        dst: /usr/share/fish/vendor_completions.d/groundhog.fish
+        file_info:
+          mode: 0644
+      - src: ./completions/groundhog.zsh
+        dst: /usr/share/zsh/vendor-completions/_groundhog
+        file_info:
+          mode: 0644
+      - src: ./manpages/
+        dst: /usr/share/man/man1/
+        file_info:
+          mode: 0644
+      - src: ./LICENSE
+        dst: /usr/share/doc/groundhog/copyright
+        file_info:
+          mode: 0644
+    formats:
+      - apk
+      - deb
+      - rpm

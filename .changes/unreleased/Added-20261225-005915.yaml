@@ -1,0 +1,5 @@
+kind: Added
+body: '`status` finds a Cameo 4 Pro over USB and shows its status, firmware and tools'
+time: 2026-12-25T00:59:15.70676763-05:00
+custom:
+    Issue: '#1'

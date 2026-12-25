@@ -1,0 +1,84 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - run: nix develop --command just test
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ./bin/coverage.out
+          fail_ci_if_error: false
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - run: nix develop --command just lint
+
+  # Says whether this change touches anything that decides how a release is built.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      release: ${{ steps.filter.outputs.release }}
+    steps:
+      - id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RANGE: ${{ github.event.pull_request.base.sha || github.event.before }}...${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$RANGE" --jq '.files[] | .filename, .previous_filename // empty')
+          pattern='^(\.goreleaser\.yml|go\.(mod|sum)|flake\.(nix|lock)|justfile|scripts/|\.github/workflows/)'
+          if grep -qE "$pattern" <<<"$files"; then
+            echo "release=true" >>"$GITHUB_OUTPUT"
+          fi
+
+  snapshot:
+    needs: changes
+    if: needs.changes.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      # Pull requests from forks and Dependabot don't get the license key.
+      - env:
+          GORELEASER_KEY: ${{ secrets.GORELEASER_KEY }}
+        run: |
+          if [ -z "$GORELEASER_KEY" ]; then
+            echo "::warning::GORELEASER_KEY is not available; no snapshot was built"
+            exit 0
+          fi
+          nix develop --command goreleaser release --clean --snapshot
+
+  # The one check that main requires. Change the jobs above without touching GitHub's settings.
+  ci:
+    needs: [test, lint, changes, snapshot]
+    if: always() # a skipped check would count as passed
+    runs-on: ubuntu-latest
+    steps:
+      # Only the snapshot may be skipped.
+      - run: jq -e 'all(to_entries[]; .value.result == "success" or (.key == "snapshot" and .value.result == "skipped"))' <<<"$NEEDS"
+        env:
+          NEEDS: ${{ toJSON(needs) }}
