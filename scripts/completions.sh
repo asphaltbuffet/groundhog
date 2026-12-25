@@ -5,5 +5,5 @@ rm -rf completions
 mkdir completions
 
 for sh in bash zsh fish; do
-	go run . completion "$sh" >"completions/ohm.$sh"
+	go run . completion "$sh" >"completions/groundhog.$sh"
 done
