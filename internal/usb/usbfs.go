@@ -52,6 +52,7 @@ const (
 
 	reqBulk             = dirRead | dirWrite | unsafe.Sizeof(bulkTransfer{})<<sizeBit | letter | 2
 	reqGetDriver        = dirWrite | unsafe.Sizeof(getDriver{})<<sizeBit | letter | 8
+	reqClaimInterface   = dirRead | unsafe.Sizeof(uint32(0))<<sizeBit | letter | 15
 	reqReleaseInterface = dirRead | unsafe.Sizeof(uint32(0))<<sizeBit | letter | 16
 	reqIoctl            = dirRead | dirWrite | unsafe.Sizeof(driverIoctl{})<<sizeBit | letter | 18
 	reqConnect          = letter | 23
@@ -77,6 +78,14 @@ func (fd usbfs) driver(iface uint16) (string, error) {
 }
 
 func (fd usbfs) claim(iface uint16) error {
+	arg := uint32(iface)
+
+	_, err := fd.ioctl(reqClaimInterface, unsafe.Pointer(&arg))
+
+	return err
+}
+
+func (fd usbfs) detachAndClaim(iface uint16) error {
 	arg := disconnectClaim{iface: uint32(iface), flags: claimIfDriver}
 	copy(arg.driver[:], printerDriver)
 

@@ -32,9 +32,12 @@ func (k *fakeKernel) call(name string) error {
 
 func (k *fakeKernel) driver(uint16) (string, error) { return k.bound, k.errs["driver"] }
 func (k *fakeKernel) claim(n uint16) error          { return k.call(fmt.Sprintf("claim %d", n)) }
-func (k *fakeKernel) release(uint16) error          { return k.call("release") }
-func (k *fakeKernel) reattach(uint16) error         { return k.call("reattach") }
-func (k *fakeKernel) close() error                  { return k.call("close") }
+func (k *fakeKernel) detachAndClaim(n uint16) error {
+	return k.call(fmt.Sprintf("detach and claim %d", n))
+}
+func (k *fakeKernel) release(uint16) error  { return k.call("release") }
+func (k *fakeKernel) reattach(uint16) error { return k.call("reattach") }
+func (k *fakeKernel) close() error          { return k.call("close") }
 
 func (k *fakeKernel) bulk(endpoint uint32, p []byte, millis uint32) (int, error) {
 	k.millis = append(k.millis, millis)
@@ -72,7 +75,7 @@ func TestClaimAndClose(t *testing.T) {
 		want  []string
 	}{
 		{"no driver", "", nil, []string{"claim 10", "release", "close"}},
-		{"usblp", "usblp", nil, []string{"claim 10", "release", "reattach", "close"}},
+		{"usblp", "usblp", nil, []string{"detach and claim 10", "release", "reattach", "close"}},
 	}
 
 	for _, tt := range tests {
@@ -105,6 +108,19 @@ func TestClaimFails(t *testing.T) {
 	}
 }
 
+// If usblp attaches after groundhog looked for a driver, groundhog must not detach it unknowingly:
+// it would not give it back.
+func TestDriverAttachesBeforeClaim(t *testing.T) {
+	t.Parallel()
+
+	k := &fakeKernel{bound: "", errs: map[string]error{"claim 10": unix.EBUSY}}
+
+	_, err := claim(k, printer())
+
+	require.ErrorIs(t, err, ErrBusy)
+	assert.Equal(t, []string{"claim 10", "close"}, k.calls)
+}
+
 func TestCloseAfterUnplugging(t *testing.T) {
 	t.Parallel()
 
@@ -113,7 +129,7 @@ func TestCloseAfterUnplugging(t *testing.T) {
 	require.NoError(t, err)
 
 	require.NoError(t, c.Close(), "there is nothing left to give back")
-	assert.Equal(t, []string{"claim 10", "release", "reattach", "close"}, k.calls)
+	assert.Equal(t, []string{"detach and claim 10", "release", "reattach", "close"}, k.calls)
 }
 
 func TestCloseReportsFailure(t *testing.T) {
@@ -222,6 +238,7 @@ func TestMatchesKernelHeader(t *testing.T) {
 
 	assert.EqualValues(t, 0xc0185502, reqBulk)
 	assert.EqualValues(t, 0x41045508, reqGetDriver)
+	assert.EqualValues(t, 0x8004550f, reqClaimInterface)
 	assert.EqualValues(t, 0x80045510, reqReleaseInterface)
 	assert.EqualValues(t, 0xc0105512, reqIoctl)
 	assert.EqualValues(t, 0x5517, reqConnect)
