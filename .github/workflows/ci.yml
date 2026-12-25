@@ -46,7 +46,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RANGE: ${{ github.event.pull_request.base.sha || github.event.before }}...${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$RANGE" --jq '.files[].filename')
+          files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$RANGE" --jq '.files[] | .filename, .previous_filename // empty')
           pattern='^(\.goreleaser\.yml|go\.(mod|sum)|flake\.(nix|lock)|justfile|scripts/|\.github/workflows/)'
           if grep -qE "$pattern" <<<"$files"; then
             echo "release=true" >>"$GITHUB_OUTPUT"
