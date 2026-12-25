@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Package cutter asks a Silhouette cutter about its state. It can send only a few fixed queries,
+// none of which moves anything or changes a setting.
+package cutter
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"time"
+)
+
+// Everything that groundhog may send to a cutter.
+const (
+	statusRequest   = "\x1b\x05"
+	firmwareRequest = "FG\x03"
+	toolsRequest    = "\x1b\x15"
+)
+
+const (
+	etx = 0x03 // ends every reply
+
+	replyTimeout    = 5 * time.Second
+	firmwareTimeout = 10 * time.Second
+
+	maxSlice   = 250 * time.Millisecond // the longest wait before looking at the context again
+	idleWait   = 10 * time.Millisecond  // the pause after a read that gave nothing
+	quietTime  = 100 * time.Millisecond // how long the cutter must be silent before a query
+	quietLimit = 2 * time.Second        // how long to wait for that silence
+
+	bufferSize = 512
+)
+
+var (
+	// ErrNoReply means that the cutter didn't answer a query in time.
+	ErrNoReply = errors.New("the cutter did not reply in time")
+
+	// ErrNotQuiet means that the cutter sends data that nobody asked for, without stopping.
+	ErrNotQuiet = errors.New("the cutter keeps sending data that was not asked for")
+)
+
+// Transport carries bytes to and from a cutter.
+type Transport interface {
+	// Write sends all of p, or fails.
+	Write(p []byte, timeout time.Duration) error
+
+	// Read waits up to timeout for data. It returns 0 and no error if there is none yet, which may
+	// be before the timeout.
+	Read(p []byte, timeout time.Duration) (int, error)
+
+	Close() error
+}
+
+// Exchange is a query and everything that came back until the cutter's reply ended. Without Sent,
+// it is input that was there before a query and was thrown away.
+type Exchange struct {
+	Query    string
+	Sent     []byte
+	Received []byte
+}
+
+// Report is what a cutter said about itself. What wasn't read is nil.
+type Report struct {
+	Status    *Reading // the latest
+	Firmware  *Reading
+	Tools     []Reading // one for each holder
+	Exchanges []Exchange
+}
+
+// Paused reports whether the cutter is paused. It then answers only the status query.
+func (r Report) Paused() bool {
+	return r.Status != nil && r.Status.Value == Paused
+}
+
+// Query asks the cutter for its status, firmware and tools. If a query fails, it stops there and
+// returns what it has read until then. It doesn't close the transport.
+func Query(ctx context.Context, t Transport) (Report, error) {
+	var report Report
+
+	link := link{transport: t, exchanges: &report.Exchanges}
+
+	// The firmware query can change the status on a new connection, so the status is read again.
+	steps := []struct {
+		name    string
+		request string
+		timeout time.Duration
+		store   func(reply string)
+	}{
+		{"first status query", statusRequest, replyTimeout, func(reply string) {
+			report.Status = new(decodeStatus(reply))
+		}},
+		{"firmware query", firmwareRequest, firmwareTimeout, func(reply string) {
+			report.Firmware = new(decodeFirmware(reply))
+		}},
+		{"second status query", statusRequest, replyTimeout, func(reply string) {
+			report.Status = new(decodeStatus(reply))
+		}},
+		{"tools query", toolsRequest, replyTimeout, func(reply string) {
+			report.Tools = decodeTools(reply)
+		}},
+	}
+
+	for _, step := range steps {
+		reply, err := link.ask(ctx, step.name, step.request, step.timeout)
+		if err != nil {
+			return report, fmt.Errorf("%s: %w", step.name, err)
+		}
+
+		step.store(reply)
+
+		if report.Paused() {
+			break
+		}
+	}
+
+	return report, nil
+}
+
+// link sends queries one at a time and keeps a record of them.
+type link struct {
+	transport Transport
+	exchanges *[]Exchange
+}
+
+// ask sends a request once and returns the reply without its end mark. Replies don't say what they
+// answer, so whatever arrived before the request or follows the reply is thrown away.
+func (l link) ask(ctx context.Context, name, request string, timeout time.Duration) (string, error) {
+	if err := l.discard(ctx); err != nil {
+		return "", err
+	}
+
+	deadline := time.Now().Add(timeout)
+	exchange := Exchange{Query: name, Sent: []byte(request)}
+
+	err := l.transport.Write([]byte(request), timeout)
+	for err == nil && !bytes.ContainsRune(exchange.Received, etx) {
+		if !time.Now().Before(deadline) {
+			err = ErrNoReply
+
+			break
+		}
+
+		var data []byte
+
+		data, err = l.read(ctx, time.Until(deadline))
+		exchange.Received = append(exchange.Received, data...)
+	}
+
+	*l.exchanges = append(*l.exchanges, exchange)
+
+	// A reply that is complete counts, even if the read also failed.
+	reply, _, complete := bytes.Cut(exchange.Received, []byte{etx})
+	if complete {
+		return string(reply), nil
+	}
+
+	return "", err
+}
+
+// discard throws away input until the cutter has been silent for a moment.
+func (l link) discard(ctx context.Context) error {
+	var stale []byte
+
+	defer func() {
+		if len(stale) > 0 {
+			*l.exchanges = append(*l.exchanges, Exchange{Query: "discarded input", Received: stale})
+		}
+	}()
+
+	limit := time.Now().Add(quietLimit)
+	quiet := time.Now().Add(quietTime)
+
+	for time.Now().Before(quiet) {
+		if time.Now().After(limit) {
+			return ErrNotQuiet
+		}
+
+		data, err := l.read(ctx, time.Until(quiet))
+		if err != nil {
+			return err
+		}
+
+		if len(data) > 0 {
+			stale = append(stale, data...)
+			quiet = time.Now().Add(quietTime)
+		}
+	}
+
+	return ctx.Err()
+}
+
+// read waits for data for a short while, and at most for the given time. An empty read isn't the
+// end of the input: the data just isn't there yet.
+func (l link) read(ctx context.Context, wait time.Duration) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	buf := make([]byte, bufferSize)
+
+	n, err := l.transport.Read(buf, min(wait, maxSlice))
+	if n == 0 && err == nil {
+		time.Sleep(idleWait)
+	}
+
+	return buf[:n], err
+}

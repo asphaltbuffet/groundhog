@@ -1,2 +1,11 @@
 .direnv/
 .claude/settings.local.json
+
+# build output
+bin/
+dist/
+completions/
+manpages/
+
+# local tool settings
+.serena/
