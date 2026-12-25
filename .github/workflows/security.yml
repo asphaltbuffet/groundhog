@@ -6,6 +6,8 @@ on:
   push:
     branches: [main]
   pull_request:
+    # Matches the docs in ci.yml. Skipping a whole workflow is safe only because main doesn't require it.
+    paths-ignore: ['docs/**', GLOSSARY.md, CLAUDE.md]
   schedule:
     - cron: '36 15 * * 4'
 

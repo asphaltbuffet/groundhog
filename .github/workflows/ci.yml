@@ -10,6 +10,8 @@ permissions:
 
 jobs:
   test:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -24,6 +26,8 @@ jobs:
           fail_ci_if_error: false
 
   lint:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,13 +36,14 @@ jobs:
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
       - run: nix develop --command just lint
 
-  # Says whether this change touches anything that decides how a release is built.
+  # Says what this change needs: 'code' for the tests and linters, 'release' for a snapshot.
   changes:
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: read
     outputs:
+      code: ${{ steps.filter.outputs.code }}
       release: ${{ steps.filter.outputs.release }}
     steps:
       - id: filter
@@ -47,9 +52,21 @@ jobs:
           RANGE: ${{ github.event.pull_request.base.sha || github.event.before }}...${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$RANGE" --jq '.files[] | .filename, .previous_filename // empty')
-          pattern='^(\.goreleaser\.yml|go\.(mod|sum)|flake\.(nix|lock)|justfile|scripts/|\.github/workflows/)'
-          if grep -qE "$pattern" <<<"$files"; then
+          release='^(\.goreleaser\.yml|go\.(mod|sum)|flake\.(nix|lock)|justfile|scripts/|\.github/workflows/)'
+          # Files that no test, linter or build reads. README.md isn't here because readme-lint checks it.
+          docs='^(docs/|GLOSSARY\.md$|CLAUDE\.md$)'
+
+          if grep -qE "$release" <<<"$files"; then
             echo "release=true" >>"$GITHUB_OUTPUT"
+          fi
+
+          # Run everything on main, because 'just release' relies on ci there. Also run everything if
+          # the list is empty, or may be cut short: GitHub returns at most 300 files.
+          if [ "$GITHUB_EVENT_NAME" != pull_request ] || [ "$(wc -l <<<"$files")" -ge 300 ] ||
+            [ -z "$files" ] || grep -qvE "$docs" <<<"$files"; then
+            echo "code=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "code=false" >>"$GITHUB_OUTPUT"
           fi
 
   snapshot:
@@ -78,7 +95,14 @@ jobs:
     if: always() # a skipped check would count as passed
     runs-on: ubuntu-latest
     steps:
-      # Only the snapshot may be skipped.
-      - run: jq -e 'all(to_entries[]; .value.result == "success" or (.key == "snapshot" and .value.result == "skipped"))' <<<"$NEEDS"
+      # The snapshot may be skipped. The tests and linters may be too, but only for a docs-only change.
+      - run: |
+          jq -e '
+            .changes.outputs.code as $code
+            | all(to_entries[];
+                .value.result == "success"
+                or (.value.result == "skipped"
+                  and (.key == "snapshot" or ($code == "false" and (.key == "test" or .key == "lint")))))
+          ' <<<"$NEEDS"
         env:
           NEEDS: ${{ toJSON(needs) }}
