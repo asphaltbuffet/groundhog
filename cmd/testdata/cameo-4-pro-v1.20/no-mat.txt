@@ -1,0 +1,18 @@
+Cameo 4 Pro   USB 0b4d:1139
+Status        no media loaded
+Firmware      CAMEO 4 PRO V1.20
+Tool 1        AutoBlade
+Tool 2        rotary blade
+
+first status query
+  sent      1b 05  "\x1b\x05"
+  received  32 03  "2\x03"
+firmware query
+  sent      46 47 03  "FG\x03"
+  received  43 41 4d 45 4f 20 34 20 50 52 4f 20 56 31 2e 32 30 20 20 20 20 03  "CAMEO 4 PRO V1.20    \x03"
+second status query
+  sent      1b 05  "\x1b\x05"
+  received  32 03  "2\x03"
+tools query
+  sent      1b 15  "\x1b\x15"
+  received  20 32 2c 20 35 03  " 2, 5\x03"
