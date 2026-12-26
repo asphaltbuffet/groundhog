@@ -4,11 +4,7 @@ package cmd_test
 
 import (
 	"context"
-	"io"
 	"io/fs"
-	"path/filepath"
-	"slices"
-	"strings"
 	"testing"
 
 	"github.com/asphaltbuffet/sealeye"
@@ -34,14 +30,14 @@ func runWithHost(
 
 	opts = append([]sealeyetest.Option{sealeyetest.Env("HOME", "/home/me"), sealeyetest.WithFiles(files)}, opts...)
 
-	return sealeyetest.Run(t, appWithFiles(host, files), line, opts...)
+	return sealeyetest.Run(t, appWithFiles(host), line, opts...)
 }
 
-// appWithFiles is a program that can list the directories in files. The cutter's firmware is verified.
-func appWithFiles(host *fakeHost, files *sealeyetest.Files) *sealeye.App {
+// appWithFiles is a program whose files are all links. The cutter's firmware is verified.
+func appWithFiles(host *fakeHost) *sealeye.App {
 	app := cmd.NewAppWith(host, verifiedRecord())
 	app.Around = func(ctx context.Context, streams *sealeye.IO, next func(context.Context) error) error {
-		streams.Files = listableFiles{Files: streams.Files, memory: files}
+		streams.Files = linkedFiles{Files: streams.Files}
 
 		return next(ctx)
 	}
@@ -49,55 +45,27 @@ func appWithFiles(host *fakeHost, files *sealeyetest.Files) *sealeye.App {
 	return app
 }
 
-// listableFiles adds to files in memory what sealeyetest lacks: reading a directory, as on a disk.
-// See https://github.com/asphaltbuffet/sealeye/issues/75.
-type listableFiles struct {
-	sealeye.Files
+// linkedFiles makes every directory list its entries as links, which files in memory can't hold.
+type linkedFiles struct{ sealeye.Files }
 
-	memory *sealeyetest.Files
-}
-
-func (f listableFiles) Open(path string) (fs.File, error) {
+func (f linkedFiles) Open(path string) (fs.File, error) {
 	file, err := f.Files.Open(path)
-	if err != nil {
-		return nil, err
+	if dir, ok := file.(fs.ReadDirFile); ok && err == nil {
+		return linkedDir{dir}, nil
 	}
 
-	info, err := file.Stat()
-	if err != nil || !info.IsDir() {
-		return file, err
-	}
-
-	// In no particular order on a disk, so in reverse here.
-	var names []string
-
-	for _, child := range slices.Backward(f.memory.Paths()) {
-		if below, ok := strings.CutPrefix(child, filepath.Clean(path)+"/"); ok {
-			name, _, _ := strings.Cut(below, "/")
-			names = append(names, name)
-		}
-	}
-
-	return &openDir{File: file, names: slices.Compact(names)}, nil
+	return file, err
 }
 
-type openDir struct {
-	fs.File
+type linkedDir struct{ fs.ReadDirFile }
 
-	names []string
-}
-
-func (d *openDir) ReadDir(n int) ([]fs.DirEntry, error) {
-	if n > 0 {
-		return nil, io.ErrUnexpectedEOF // only reading everything at once is faked
+func (d linkedDir) ReadDir(n int) ([]fs.DirEntry, error) {
+	entries, err := d.ReadDirFile.ReadDir(n)
+	for i, entry := range entries {
+		entries[i] = linkEntry(entry.Name())
 	}
 
-	entries := make([]fs.DirEntry, 0, len(d.names))
-	for _, name := range d.names {
-		entries = append(entries, linkEntry(name))
-	}
-
-	return entries, nil
+	return entries, err
 }
 
 // linkEntry is a directory entry for a symbolic link, which doesn't say what it leads to. NixOS and
