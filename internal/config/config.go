@@ -21,6 +21,7 @@ type Files interface {
 
 // Config is the user's main config, with defaults for what it leaves out.
 type Config struct {
+	Path       string // of the config file, which may not exist
 	PresetsDir string // an absolute path; the directory may not exist
 	Mat        string // the usual mat, such as "12x12"; "none" is no mat, and empty is not set
 }
@@ -45,7 +46,7 @@ func Load(files Files, getenv func(name string) (string, bool)) (Config, error) 
 	}
 
 	home, _ := getenv("HOME")
-	config := Config{PresetsDir: takePresetsDir(t, folder, home), Mat: takeMat(t)}
+	config := Config{Path: path, PresetsDir: takePresetsDir(t, folder, home), Mat: takeMat(t)}
 
 	if problems := t.finish(); len(problems) > 0 {
 		return Config{}, fmt.Errorf("%s: %s", path, strings.Join(problems, "; "))

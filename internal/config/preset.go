@@ -19,13 +19,21 @@ const (
 	ToolPen       = "pen"
 )
 
-// The limits of the settings. Force is the cutter's own number.
+// The limits of the settings that any tool has, in presets and on the command line alike. Force is the
+// cutter's own number.
 const (
-	minForce, maxForce   = 1, 33
-	minSpeed, maxSpeed   = 1, 30 // cm/s
-	minDepth, maxDepth   = 0, 10
-	minRepeat, maxRepeat = 1, 10
-	maxOvercut           = 9 // tenths of a millimeter
+	MinForce  = 1
+	MaxForce  = 33
+	MinSpeed  = 1 // cm/s
+	MaxSpeed  = 30
+	MinRepeat = 1
+	MaxRepeat = 10
+)
+
+// The limits of the settings that only a blade has.
+const (
+	minDepth, maxDepth = 0, 10
+	maxOvercut         = 9 // tenths of a millimeter
 )
 
 const presetSuffix = ".toml"
@@ -53,6 +61,9 @@ type BrokenPreset struct {
 	File     string // without its directory
 	Problems []string
 }
+
+// Name returns the name that the preset would have.
+func (b BrokenPreset) Name() string { return strings.TrimSuffix(b.File, presetSuffix) }
 
 // Presets reads every preset in the presets directory, in order of name. There are none if the
 // directory doesn't exist. A broken preset doesn't affect the others.
@@ -160,9 +171,9 @@ func readPreset(files Files, path string) (Preset, []string) {
 	preset := Preset{
 		Name:        name,
 		Tool:        takeTool(t),
-		Force:       t.required("force", minForce, maxForce),
-		Speed:       t.required("speed", minSpeed, maxSpeed),
-		Repeat:      t.integer("repeat", minRepeat, maxRepeat, 1),
+		Force:       t.required("force", MinForce, MaxForce),
+		Speed:       t.required("speed", MinSpeed, MaxSpeed),
+		Repeat:      t.integer("repeat", MinRepeat, MaxRepeat, 1),
 		Description: description,
 	}
 	takeBladeSettings(t, &preset)

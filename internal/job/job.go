@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Package job builds what a cutter is asked to draw or cut. It does no input or output. Lengths are in
+// millimeters.
+package job
+
+import (
+	"fmt"
+	"math"
+)
+
+// Point is a place on the mat, measured from the top-left corner of the cutting area.
+type Point struct {
+	X float64 // across the mat
+	Y float64 // down the mat
+}
+
+// Shape is an outline that a tool follows, as the ends of its straight lines. A closed one ends where
+// it starts.
+type Shape []Point
+
+// Tool is what touches the material.
+type Tool struct {
+	Name   string
+	Holder int
+}
+
+// Pen returns the tool that draws.
+func Pen() Tool { return Tool{Name: "pen", Holder: 1} }
+
+// Pass is one part of a job. Its settings are final, so nothing needs to look at the preset again.
+type Pass struct {
+	Preset string // where the settings came from
+	Tool   Tool
+	Force  int // the cutter's own number
+	Speed  int // cm/s
+	Repeat int // how often each shape is done before the next one begins
+	Shapes []Shape
+}
+
+// Length returns how long the pass's shapes are together, each counted once.
+func (p Pass) Length() float64 {
+	var length float64
+
+	for _, shape := range p.Shapes {
+		for i := 1; i < len(shape); i++ {
+			length += math.Hypot(shape[i].X-shape[i-1].X, shape[i].Y-shape[i-1].Y)
+		}
+	}
+
+	return length
+}
+
+// Placement is where a job's artwork goes on the mat. It applies to every pass alike.
+type Placement struct {
+	Offset Point
+}
+
+// Job is everything that is sent to the cutter for one piece of artwork.
+type Job struct {
+	Mat       Mat
+	Placement Placement
+	Passes    []Pass // in order, with their shapes where they go on the mat
+}
+
+// New returns a job that draws or cuts the passes' shapes at the given placement. It is an error if any
+// movement would leave the mat's cutting area.
+func New(mat Mat, placement Placement, passes []Pass) (Job, error) {
+	job := Job{Mat: mat, Placement: placement}
+
+	for _, pass := range passes {
+		shapes := make([]Shape, 0, len(pass.Shapes))
+		for _, shape := range pass.Shapes {
+			shapes = append(shapes, placement.apply(shape))
+		}
+
+		pass.Shapes = shapes
+		job.Passes = append(job.Passes, pass)
+	}
+
+	if err := job.checkFit(); err != nil {
+		return Job{}, err
+	}
+
+	return job, nil
+}
+
+// Size returns the width and height of everything in the job.
+func (j Job) Size() (float64, float64) {
+	lo, hi := j.bounds()
+
+	return hi.X - lo.X, hi.Y - lo.Y
+}
+
+func (j Job) checkFit() error {
+	const rounding = 1e-6 // sums of decimal fractions aren't exact
+
+	lo, hi := j.bounds()
+	if lo.X >= -rounding && lo.Y >= -rounding && hi.X <= j.Mat.Width+rounding && hi.Y <= j.Mat.Height+rounding {
+		return nil
+	}
+
+	return fmt.Errorf(
+		"the job covers %.9g to %.9g mm across and %.9g to %.9g mm down, but the cutting area of the %s mat "+
+			"is only %g x %g mm",
+		lo.X, hi.X, lo.Y, hi.Y, j.Mat.Name, j.Mat.Width, j.Mat.Height,
+	)
+}
+
+// bounds returns the top-left and bottom-right corners of everything in the job.
+func (j Job) bounds() (Point, Point) {
+	lo := Point{X: math.Inf(1), Y: math.Inf(1)}
+	hi := Point{X: math.Inf(-1), Y: math.Inf(-1)}
+
+	for _, pass := range j.Passes {
+		for _, shape := range pass.Shapes {
+			for _, p := range shape {
+				lo = Point{X: min(lo.X, p.X), Y: min(lo.Y, p.Y)}
+				hi = Point{X: max(hi.X, p.X), Y: max(hi.Y, p.Y)}
+			}
+		}
+	}
+
+	return lo, hi
+}
+
+func (p Placement) apply(shape Shape) Shape {
+	placed := make(Shape, 0, len(shape))
+	for _, point := range shape {
+		placed = append(placed, Point{X: point.X + p.Offset.X, Y: point.Y + p.Offset.Y})
+	}
+
+	return placed
+}

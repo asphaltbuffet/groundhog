@@ -92,6 +92,46 @@ func listPresets(streams *sealeye.IO) (PresetsResult, error) {
 	return result, nil
 }
 
+// findPreset returns the preset that a job asks for.
+func findPreset(files config.Files, settings config.Config, name string) (config.Preset, error) {
+	presets, broken, err := settings.Presets(files)
+	if err != nil {
+		return config.Preset{}, err
+	}
+
+	names := make([]string, 0, len(presets))
+
+	for _, preset := range presets {
+		if preset.Name == name {
+			return preset, nil
+		}
+
+		names = append(names, preset.Name)
+	}
+
+	for _, b := range broken {
+		if b.Name() == name {
+			return config.Preset{}, fmt.Errorf(
+				"the preset %q can't be used: %s", name, printable(strings.Join(b.Problems, "; ")),
+			)
+		}
+	}
+
+	switch {
+	case len(names) > 0:
+		return config.Preset{}, fmt.Errorf("there is no preset %q; you have %s", name, strings.Join(names, ", "))
+	case len(broken) > 0:
+		return config.Preset{}, fmt.Errorf(
+			"there is no preset %q, and none of the others can be used; 'groundhog presets' says why", name,
+		)
+	default:
+		return config.Preset{}, fmt.Errorf(
+			"there are no presets in %s; 'groundhog presets --help' says how to add one",
+			printable(settings.PresetsDir),
+		)
+	}
+}
+
 func newPreset(p config.Preset) Preset {
 	preset := Preset{
 		Name: p.Name, Tool: p.Tool, Force: p.Force, Speed: p.Speed, Repeat: p.Repeat, Description: p.Description,
