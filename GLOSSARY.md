@@ -60,6 +60,11 @@ _Avoid_: Profile, cut settings
 A material preset that comes with groundhog, confirmed by a test cut or test drawing.
 _Avoid_: Default preset, built-in preset
 
+**Cancel**:
+Ending a running job early. The cutter finishes the movement it has planned before it lifts the tool, so this is not an
+emergency stop.
+_Avoid_: Stop, abort, kill
+
 ### Checking and care
 
 **Test cut**:
