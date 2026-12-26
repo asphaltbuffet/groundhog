@@ -39,6 +39,6 @@ func newApp(host usbHost) *sealeye.App {
 		UI:       charmui.New(),
 		Name:     "groundhog",
 		Short:    "groundhog communicates with Silhouette cutters",
-		Commands: sealeye.Commands{newStatusCommand(host), newUdevRuleCommand()},
+		Commands: sealeye.Commands{newStatusCommand(host), newPresetsCommand(), newUdevRuleCommand()},
 	}
 }
