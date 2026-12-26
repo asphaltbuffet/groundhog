@@ -43,7 +43,7 @@ func newApp(host usbHost, record firmware.Record) *sealeye.App {
 		Commands: sealeye.Commands{
 			newStatusCommand(host, record),
 			newPresetsCommand(),
-			newTestCommand(),
+			newTestCommand(jobRunner{host: host, record: record}),
 			newUdevRuleCommand(),
 		},
 	}

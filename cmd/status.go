@@ -49,23 +49,39 @@ Nothing moves and no setting changes.`,
 func runStatus(
 	ctx context.Context, streams *sealeye.IO, host usbHost, record firmware.Record, in statusInput,
 ) (StatusResult, error) {
+	var result StatusResult
+
+	err := withCutter(streams, host, func(device usb.Device, conn cutter.Transport) error {
+		report, err := cutter.Query(ctx, conn)
+		result = newStatusResult(device, report, record, in.Verbose)
+
+		return sealeye.KeepResult(err)
+	})
+
+	return result, err
+}
+
+// withCutter opens the only supported cutter, and closes it again after use.
+func withCutter(
+	streams *sealeye.IO, host usbHost, use func(device usb.Device, conn cutter.Transport) error,
+) error {
 	device, err := findCutter(host)
 	if err != nil {
-		return StatusResult{}, err
+		return err
 	}
 
 	conn, err := host.Open(device)
 	if err != nil {
-		return StatusResult{}, adviseOpen(err)
+		return adviseOpen(err)
 	}
 
-	report, err := cutter.Query(ctx, conn)
+	err = use(device, conn)
 
 	if closeErr := conn.Close(); closeErr != nil {
 		streams.Warn("could not give the cutter back to the system: %v", closeErr)
 	}
 
-	return newStatusResult(device, report, record, in.Verbose), sealeye.KeepResult(err)
+	return err
 }
 
 // findCutter returns the only supported cutter. It sends nothing to any device.

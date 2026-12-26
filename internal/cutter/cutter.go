@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Package cutter asks a Silhouette cutter about its state. It can send only a few fixed queries,
-// none of which moves anything or changes a setting.
+// Package cutter asks a Silhouette cutter about its state and runs jobs on it. It can send only a few
+// fixed queries, none of which moves anything or changes a setting, and the commands of a job. There is
+// no way to send anything else.
 package cutter
 
 import (
@@ -12,7 +13,7 @@ import (
 	"time"
 )
 
-// Everything that groundhog may send to a cutter.
+// Every query that groundhog may send to a cutter.
 const (
 	statusRequest   = "\x1b\x05"
 	firmwareRequest = "FG\x03"
@@ -20,7 +21,7 @@ const (
 )
 
 const (
-	etx = 0x03 // ends every reply
+	etx = 0x03 // ends every reply, and every command of a job
 
 	replyTimeout    = 5 * time.Second
 	firmwareTimeout = 10 * time.Second
@@ -77,30 +78,48 @@ func (r Report) Paused() bool {
 // Query asks the cutter for its status, firmware and tools. If a query fails, it stops there and
 // returns what it has read until then. It doesn't close the transport.
 func Query(ctx context.Context, t Transport) (Report, error) {
+	// The firmware query can change the status on a new connection, so the status is read again.
+	return query(ctx, t, []step{
+		statusStep("first status query"), firmwareStep(), statusStep("second status query"), toolsStep(),
+	})
+}
+
+// Recheck is like Query, but asks only for what can change while a cutter is connected: its status and
+// tools.
+func Recheck(ctx context.Context, t Transport) (Report, error) {
+	return query(ctx, t, []step{statusStep("status query"), toolsStep()})
+}
+
+// step is one query, and what to do with its reply.
+type step struct {
+	name    string
+	request string
+	timeout time.Duration
+	store   func(report *Report, reply string)
+}
+
+func statusStep(name string) step {
+	return step{name, statusRequest, replyTimeout, func(report *Report, reply string) {
+		report.Status = new(decodeStatus(reply))
+	}}
+}
+
+func firmwareStep() step {
+	return step{"firmware query", firmwareRequest, firmwareTimeout, func(report *Report, reply string) {
+		report.Firmware = new(decodeFirmware(reply))
+	}}
+}
+
+func toolsStep() step {
+	return step{"tools query", toolsRequest, replyTimeout, func(report *Report, reply string) {
+		report.Tools = decodeTools(reply)
+	}}
+}
+
+func query(ctx context.Context, t Transport, steps []step) (Report, error) {
 	var report Report
 
 	link := link{transport: t, exchanges: &report.Exchanges}
-
-	// The firmware query can change the status on a new connection, so the status is read again.
-	steps := []struct {
-		name    string
-		request string
-		timeout time.Duration
-		store   func(reply string)
-	}{
-		{"first status query", statusRequest, replyTimeout, func(reply string) {
-			report.Status = new(decodeStatus(reply))
-		}},
-		{"firmware query", firmwareRequest, firmwareTimeout, func(reply string) {
-			report.Firmware = new(decodeFirmware(reply))
-		}},
-		{"second status query", statusRequest, replyTimeout, func(reply string) {
-			report.Status = new(decodeStatus(reply))
-		}},
-		{"tools query", toolsRequest, replyTimeout, func(reply string) {
-			report.Tools = decodeTools(reply)
-		}},
-	}
 
 	for _, step := range steps {
 		reply, err := link.ask(ctx, step.name, step.request, step.timeout)
@@ -108,7 +127,7 @@ func Query(ctx context.Context, t Transport) (Report, error) {
 			return report, fmt.Errorf("%s: %w", step.name, err)
 		}
 
-		step.store(reply)
+		step.store(&report, reply)
 
 		if report.Paused() {
 			break
@@ -118,10 +137,17 @@ func Query(ctx context.Context, t Transport) (Report, error) {
 	return report, nil
 }
 
-// link sends queries one at a time and keeps a record of them.
+// link sends queries one at a time, and the commands of a job. It keeps a record of the queries, unless
+// exchanges is nil.
 type link struct {
 	transport Transport
 	exchanges *[]Exchange
+}
+
+func (l link) record(e Exchange) {
+	if l.exchanges != nil {
+		*l.exchanges = append(*l.exchanges, e)
+	}
 }
 
 // ask sends a request once and returns the reply without its end mark. Replies don't say what they
@@ -148,7 +174,7 @@ func (l link) ask(ctx context.Context, name, request string, timeout time.Durati
 		exchange.Received = append(exchange.Received, data...)
 	}
 
-	*l.exchanges = append(*l.exchanges, exchange)
+	l.record(exchange)
 
 	// A reply that is complete counts, even if the read also failed.
 	reply, _, complete := bytes.Cut(exchange.Received, []byte{etx})
@@ -165,7 +191,7 @@ func (l link) discard(ctx context.Context) error {
 
 	defer func() {
 		if len(stale) > 0 {
-			*l.exchanges = append(*l.exchanges, Exchange{Query: "discarded input", Received: stale})
+			l.record(Exchange{Query: "discarded input", Received: stale})
 		}
 	}()
 

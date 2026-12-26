@@ -327,16 +327,6 @@ func TestTestDrawFit(t *testing.T) {
 	}
 }
 
-func TestTestDrawForReal(t *testing.T) {
-	t.Parallel()
-
-	got := dryRun(t, "test draw -p gel")
-
-	assert.Equal(t, 1, got.Code)
-	assert.Empty(t, got.Stdout)
-	assert.Contains(t, got.Stderr, "drawing isn't available yet; use --dry-run to check the job")
-}
-
 func TestTestAloneShowsHelp(t *testing.T) {
 	t.Parallel()
 

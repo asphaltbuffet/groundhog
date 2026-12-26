@@ -22,7 +22,7 @@ type testDrawInput struct {
 	Overrides overrides
 	Offset    offsetFlag
 	Mat       string
-	DryRun    bool
+	Run       runOptions
 }
 
 // offsetFlag reads an offset such as 20,35.5: millimeters across and down.
@@ -75,16 +75,16 @@ func (o *overrides) apply(preset config.Preset) config.Preset {
 	return preset
 }
 
-func newTestCommand() sealeye.CommandOrGroup {
+func newTestCommand(runner jobRunner) sealeye.CommandOrGroup {
 	return &sealeye.Group{
 		Name:     "test",
 		Short:    "check settings with a small shape",
-		Commands: sealeye.Commands{newTestDrawCommand()},
+		Commands: sealeye.Commands{newTestDrawCommand(runner)},
 	}
 }
 
-func newTestDrawCommand() sealeye.CommandOrGroup {
-	return &sealeye.Command[testDrawInput, JobSummary]{
+func newTestDrawCommand(runner jobRunner) sealeye.CommandOrGroup {
+	return &sealeye.Command[testDrawInput, *JobSummary]{
 		Name:  "draw",
 		Short: "draw a small shape to check a pen and its settings",
 		Long: `draw a small shape to check a pen and its settings
@@ -92,10 +92,14 @@ func newTestDrawCommand() sealeye.CommandOrGroup {
 This draws a 6 mm circle, then a 10 mm square around it. They go at the top-left corner of the cutting
 area, unless --offset moves them. The preset must be for a pen.
 
-For now this only works with --dry-run, which checks the job and shows its summary. That needs no cutter.`,
+It checks the cutter, shows a summary of the job, and asks before anything moves. With --dry-run it only
+checks the job and shows the summary, which needs no cutter.
+
+A job that has started can't be canceled from groundhog yet: Ctrl+C ends groundhog, but the cutter keeps
+moving. The cutter's own buttons still work.`,
 		Examples: []string{
 			"test draw --preset pen --dry-run",
-			"test draw --preset pen --force 12 --offset 20,35.5 --dry-run",
+			"test draw --preset pen --force 12 --offset 20,35.5",
 		},
 		Input: func(b *sealeye.Binder, in *testDrawInput) {
 			b.Flag(&in.Preset, "preset", "p", "the material preset to use", sealeye.NotEmpty()).
@@ -106,38 +110,40 @@ For now this only works with --dry-run, which checks the job and shows its summa
 				Placeholder("X,Y")
 			b.Flag(&in.Mat, "mat", "", "the mat, instead of the config's; only 12x12 for now", sealeye.NotEmpty()).
 				Placeholder("SIZE")
-			b.Flag(&in.DryRun, "dry-run", "n", "check the job and show its summary, without a cutter")
+			in.Run.bind(b)
 		},
-		Run: func(_ context.Context, streams *sealeye.IO, in testDrawInput) (JobSummary, error) {
-			return runTestDraw(streams, in)
+		Run: func(ctx context.Context, streams *sealeye.IO, in testDrawInput) (*JobSummary, error) {
+			testJob, err := newTestDrawing(streams, in)
+			if err != nil {
+				return nil, err
+			}
+
+			return runner.run(ctx, streams, testJob, in.Run)
 		},
 	}
 }
 
-func runTestDraw(streams *sealeye.IO, in testDrawInput) (JobSummary, error) {
-	if !in.DryRun {
-		return JobSummary{}, errors.New("drawing isn't available yet; use --dry-run to check the job")
-	}
-
+// newTestDrawing builds the job from the user's preset, config and flags.
+func newTestDrawing(streams *sealeye.IO, in testDrawInput) (job.Job, error) {
 	settings, err := config.Load(streams.Files, streams.Getenv)
 	if err != nil {
-		return JobSummary{}, err
+		return job.Job{}, err
 	}
 
 	preset, err := findPreset(streams.Files, settings, in.Preset)
 	if err != nil {
-		return JobSummary{}, err
+		return job.Job{}, err
 	}
 
 	if preset.HasBlade() {
-		return JobSummary{}, fmt.Errorf("the preset %q is for a blade; a test drawing needs one for a pen", preset.Name)
+		return job.Job{}, fmt.Errorf("the preset %q is for a blade; a test drawing needs one for a pen", preset.Name)
 	}
 
 	preset = in.Overrides.apply(preset)
 
 	mat, err := findMat(settings, in.Mat)
 	if err != nil {
-		return JobSummary{}, err
+		return job.Job{}, err
 	}
 
 	pass := job.Pass{
@@ -145,12 +151,7 @@ func runTestDraw(streams *sealeye.IO, in testDrawInput) (JobSummary, error) {
 		Shapes: job.SampleShapes(),
 	}
 
-	testJob, err := job.New(mat, job.Placement{Offset: job.Point(in.Offset)}, []job.Pass{pass})
-	if err != nil {
-		return JobSummary{}, err
-	}
-
-	return newJobSummary(testJob), nil
+	return job.New(mat, job.Placement{Offset: job.Point(in.Offset)}, []job.Pass{pass})
 }
 
 // findMat returns the mat with the given name, or the user's usual one if there is no name.

@@ -32,7 +32,7 @@ func TestApp(t *testing.T) {
 type fakeHost struct {
 	devices []usb.Device
 	scanErr error
-	cutter  *cuttertest.Fake
+	cutter  cutter.Transport
 	openErr error
 	opened  []usb.Device
 }
@@ -51,7 +51,7 @@ func (h *fakeHost) Open(d usb.Device) (cutter.Transport, error) {
 
 func pro() usb.Device { return usb.Device{Vendor: 0x0b4d, Product: 0x1139, Bus: 1, Address: 14} }
 
-func hostWith(fake *cuttertest.Fake) *fakeHost {
+func hostWith(fake cutter.Transport) *fakeHost {
 	return &fakeHost{devices: []usb.Device{pro()}, cutter: fake}
 }
 

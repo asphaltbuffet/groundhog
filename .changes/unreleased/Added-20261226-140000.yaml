@@ -1,0 +1,5 @@
+kind: Added
+body: '`test draw` draws a small shape to check a pen and its settings, after checking the cutter and asking you'
+time: 2026-12-26T14:00:00.000000000-05:00
+custom:
+    Issue: '#46'

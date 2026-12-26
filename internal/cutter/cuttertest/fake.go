@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Package cuttertest has a scripted cutter for tests.
+// Package cuttertest has two cutters for tests: one gives scripted answers, the other keeps state.
 package cuttertest
 
 import "time"
