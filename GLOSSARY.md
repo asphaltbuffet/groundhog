@@ -31,6 +31,15 @@ _Avoid_: Layer, step
 The shapes a job draws or cuts, designed elsewhere, with their own positions and real size.
 _Avoid_: Design, drawing, image
 
+**Shape**:
+One outline in the artwork, open or closed, that a tool follows.
+_Avoid_: Path, object, element
+
+**Layer**:
+A named group of shapes in the artwork file, used to choose what goes in a pass. A layer belongs to the file, a pass to
+the job.
+_Avoid_: Group
+
 **Placement**:
 Where a job's artwork goes on the mat: its offset, rotation, scale, and copies. It applies to every pass alike.
 _Avoid_: Layout, position, transform
