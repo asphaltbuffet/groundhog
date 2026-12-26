@@ -27,6 +27,27 @@ _Avoid_: Plot, print
 One part of a job, done with a single tool and a single set of settings.
 _Avoid_: Layer, step
 
+**Artwork**:
+The shapes a job draws or cuts, designed elsewhere, with their own positions and real size.
+_Avoid_: Design, drawing, image
+
+**Shape**:
+One outline in the artwork, open or closed, that a tool follows.
+_Avoid_: Path, object, element
+
+**Layer**:
+A named group of shapes in the artwork file, used to choose what goes in a pass. A layer belongs to the file, a pass to
+the job.
+_Avoid_: Group
+
+**Placement**:
+Where a job's artwork goes on the mat: its offset, rotation, scale, and copies. It applies to every pass alike.
+_Avoid_: Layout, position, transform
+
+**Mat**:
+The sticky carrier sheet that holds the material and feeds through the cutter, named by its size.
+_Avoid_: Board, sheet, bed
+
 **Material preset**:
 Named settings, such as force, speed, and depth, for using a tool on a material.
 _Avoid_: Profile, cut settings
