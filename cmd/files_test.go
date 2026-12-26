@@ -23,7 +23,16 @@ func runWithFiles(
 ) sealeyetest.Result {
 	t.Helper()
 
-	app := cmd.NewAppWith(&fakeHost{})
+	return runWithHost(t, &fakeHost{}, line, files, opts...)
+}
+
+// runWithHost is like runWithFiles, on a computer that may have a cutter.
+func runWithHost(
+	t *testing.T, host *fakeHost, line string, files *sealeyetest.Files, opts ...sealeyetest.Option,
+) sealeyetest.Result {
+	t.Helper()
+
+	app := cmd.NewAppWith(host)
 	app.Around = func(ctx context.Context, streams *sealeye.IO, next func(context.Context) error) error {
 		streams.Files = listableFiles{Files: streams.Files, memory: files}
 
