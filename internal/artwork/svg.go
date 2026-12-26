@@ -52,7 +52,7 @@ func ReadSVG(data []byte) (Artwork, error) {
 
 	r := reader{mmPerPixel: mmPerInch / dpi}
 	r.group(tree.Root())
-	r.unread(doc.RootElement())
+	r.unread(doc.RootElement(), false)
 
 	art := Artwork{Shapes: r.shapes, Problems: r.problems()}
 
@@ -229,6 +229,7 @@ type reader struct {
 	mmPerPixel          float64
 	shapes              []job.Shape
 	texts, clips, masks []string // the ids of what can't be reproduced, "" without one
+	filters             []string // likewise
 	transforms          []string // likewise, of what CSS moves
 	images              int
 }
@@ -256,12 +257,20 @@ func (r *reader) group(g *svg.Group) {
 
 // childGroup reads a group, and notes a clip or a mask that changes what it shows.
 func (r *reader) childGroup(g *svg.Group) {
+	if g.Opacity() == 0 {
+		return // nothing in it is seen
+	}
+
 	before := len(r.shapes)
 	r.group(g)
 
 	added := r.shapes[before:]
 	if len(added) == 0 {
 		return
+	}
+
+	if len(g.Filters()) > 0 {
+		r.filters = append(r.filters, nodeID(g))
 	}
 
 	if _, ok := g.Mask(); ok {
@@ -318,6 +327,7 @@ func (r *reader) problems() []string {
 	add(r.clips, "clipping isn't supported (%s); release the clip and trim the paths themselves. A nested svg "+
 		"or a symbol clips too, if something sticks out of it")
 	add(r.masks, "masks aren't supported (%s); release the mask and trim the paths themselves")
+	add(r.filters, "filters aren't supported (%s); remove the filter, in Inkscape with Filters > Remove Filters")
 	add(r.transforms, "CSS transforms aren't read (%s); put them in transform attributes, or save the file "+
 		"again with Inkscape")
 

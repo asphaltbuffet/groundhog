@@ -31,7 +31,7 @@ This draws the outline of every visible shape, whether it is stroked, filled or 
 where it is on the page. The page's top-left corner is that of the cutting area, unless --offset moves the
 artwork. The preset must be for a pen.
 
-Text, clipping and masks can't be drawn, so a file that has any is refused, with a fix for each. Embedded
+Text, clipping, masks and filters can't be drawn, so a file that has any is refused, with a fix for each. Embedded
 images are left out.
 
 It checks the cutter, shows a summary of the job, and asks before anything moves. With --dry-run it only

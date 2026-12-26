@@ -135,8 +135,12 @@ func TestDrawSVGShapes(t *testing.T) {
 		want    []string
 	}{
 		"open lines, each on its own": {
-			`<line x1="1" y1="2" x2="3" y2="4"/><polyline points="5,5 6,5 6,6"/>`,
+			`<line x1="1" y1="2" x2="3" y2="4"/><polyline fill="none" stroke="black" points="5,5 6,5 6,6"/>`,
 			[]string{"M40,20 D80,60", "M100,100 D100,120 D120,120"},
+		},
+		"a fill closes an open path": {
+			`<path d="M1 1 L2 1 L2 2"/>`,
+			[]string{"M20,20 D20,40 D40,40 D20,20"},
 		},
 		"parts of one path": {
 			`<path d="M1 1 L2 1 M3 3 M4 4 L5 4 z L4 5"/>`,
@@ -145,6 +149,11 @@ func TestDrawSVGShapes(t *testing.T) {
 		"hidden ones are left out": {
 			`<style>.no { display: none }</style><rect class="no" width="1" height="1"/>` +
 				`<g display="none"><rect width="1" height="1"/></g><rect visibility="hidden" width="1" height="1"/>` +
+				`<g opacity="0"><rect width="1" height="1"/></g><rect opacity="0" width="1" height="1"/>` +
+				`<style>/* rect { transform:translate(20px,0); clip-path:inset(1px) } */</style>` +
+				`<foreignObject visibility="hidden" width="50" height="20"><div xmlns="http://www.w3.org/1999/xhtml">Hi</div></foreignObject>` +
+				`<foreignObject opacity="0" width="50" height="20"><div xmlns="http://www.w3.org/1999/xhtml">Hi</div></foreignObject>` +
+				`<g style="visibility: hidden"><flowRoot><flowPara>Hi</flowPara></flowRoot></g>` +
 				`<rect fill="none" width="1" height="1"/><defs><rect width="1" height="1"/></defs>` +
 				`<line x1="1" y1="1" x2="2" y2="1"/>`,
 			[]string{"M20,20 D20,40"},
@@ -167,7 +176,7 @@ func TestDrawSVGCurves(t *testing.T) {
 	for name, svg := range map[string]string{
 		"a circle":       svgFile(`<circle cx="50" cy="50" r="40"/>`),
 		"a scaled one":   svgFile(`<circle cx="0.5" cy="0.5" r="0.4" transform="scale(100)"/>`),
-		"quadratic ones": svgFile(`<path d="M10 50 Q50 -30 90 50"/>`),
+		"quadratic ones": svgFile(`<path fill="none" stroke="black" d="M10 50 Q50 -30 90 50"/>`),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -226,13 +235,15 @@ func TestDrawSVGProblems(t *testing.T) {
 	t.Parallel()
 
 	const (
-		text = "text can't be drawn (%s); turn it into paths, in Inkscape with Path > Object to Path"
-		clip = "clipping isn't supported (%s); release the clip and trim the paths themselves"
-		mask = "masks aren't supported (%s); release the mask and trim the paths themselves"
-		rect = `<rect width="10" height="10"/>`
-		defs = `<clipPath id="c"><rect width="5" height="5"/></clipPath>` +
+		text     = "text can't be drawn (%s); turn it into paths, in Inkscape with Path > Object to Path"
+		clip     = "clipping isn't supported (%s); release the clip and trim the paths themselves"
+		mask     = "masks aren't supported (%s); release the mask and trim the paths themselves"
+		filtered = "filters aren't supported (%s); remove the filter, in Inkscape with Filters > Remove Filters"
+		rect     = `<rect width="10" height="10"/>`
+		defs     = `<clipPath id="c"><rect width="5" height="5"/></clipPath>` +
 			`<clipPath id="round"><circle cx="50" cy="50" r="50"/></clipPath>` +
-			`<mask id="m"><rect width="5" height="5" fill="white"/></mask>`
+			`<mask id="m"><rect width="5" height="5" fill="white"/></mask>` +
+			`<filter id="f"><feOffset dx="20"/></filter>`
 	)
 
 	tests := map[string]struct {
@@ -240,6 +251,15 @@ func TestDrawSVGProblems(t *testing.T) {
 		want    []string
 	}{
 		"text": {`<text id="t" y="10">Hi</text>`, []string{fmt.Sprintf(text, `1 here: "t"`)}},
+		"a filter": {
+			defs + `<rect id="r" width="10" height="10" filter="url(#f)"/>`,
+			[]string{fmt.Sprintf(filtered, `1 here: "r"`)},
+		},
+		"foreign text that shows itself again": {
+			`<g visibility="hidden"><foreignObject id="f" width="50" height="20">` +
+				`<div xmlns="http://www.w3.org/1999/xhtml" style="visibility: visible">Hi</div></foreignObject></g>`,
+			[]string{fmt.Sprintf(text, `1 here: "f"`)},
+		},
 		"text in a missing font": {
 			rect + `<text y="10" font-family="No Such Font">Hi</text>`, []string{fmt.Sprintf(text, "1 here")},
 		},

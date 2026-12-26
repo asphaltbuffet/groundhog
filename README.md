@@ -28,7 +28,7 @@ anything moves.
 
 - **Draw** the outlines in an SVG with a pen, at their real size, so what you laid out is what you get.
 - **Check** a job with `--dry-run`, which needs no cutter, so mistakes cost no material.
-- **Refuse** text, clipping and masks, and say how to fix each one, so that they don't go missing unnoticed.
+- **Refuse** text, clipping, masks and filters, and say how to fix each one, so that they don't go missing unnoticed.
 - **Keep** your settings in material presets, so that you don't retype force and speed for every job.
 - **Test** a pen and its settings with a small shape before committing a whole sheet to them.
 
@@ -42,11 +42,10 @@ anything moves.
 
 - Every visible outline is drawn, whether it is stroked, filled or both.
 - The page's top-left corner is that of the cutting area, unless `--offset` moves the artwork.
-- Text, clipping and masks stop the job, and every problem is listed with its fix.
+- Text, clipping, masks and filters stop the job, and every problem is listed with its fix.
 - Embedded images are left out, with a warning.
 - A file without a physical size is read at 96 px per inch, with a warning that shows the size.
-- CSS that sets a size or position, and SVG filters, are ignored without a warning. Check the size in the job
-  summary.
+- CSS that sets a size or position is ignored without a warning. Check the size in the job summary.
 
 </details>
 
@@ -85,9 +84,10 @@ On NixOS, `groundhog udev-rule --nixos` prints a module instead. For shell compl
 Make a preset for your pen. These values are an example; adjust them for your pen and material.
 
 ```sh
-mkdir -p ~/.config/groundhog/presets
-printf 'tool = "pen"\nforce = 10\nspeed = 5\n' > ~/.config/groundhog/presets/pen.toml
-printf 'mat = "12x12"\n' > ~/.config/groundhog/config.toml
+dir="${XDG_CONFIG_HOME:-$HOME/.config}/groundhog"
+mkdir -p "$dir/presets"
+printf 'tool = "pen"\nforce = 10\nspeed = 5\n' > "$dir/presets/pen.toml"
+printf 'mat = "12x12"\n' > "$dir/config.toml"
 ```
 
 The last line replaces any `config.toml` that you already have. Then check a drawing without a cutter:

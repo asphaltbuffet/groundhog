@@ -58,7 +58,8 @@ func (r *reader) toPage(transforms ...svg.Transform) affine {
 
 // path adds a path's outlines.
 func (r *reader) path(p *svg.Path) {
-	for _, shape := range outlines(p.Data(), r.toPage(p.AbsTransform())) {
+	_, filled := p.Fill()
+	for _, shape := range outlines(p.Data(), r.toPage(p.AbsTransform()), filled) {
 		for i, point := range shape {
 			shape[i] = job.Point{X: round(point.X), Y: round(point.Y)}
 		}
@@ -71,13 +72,18 @@ func round(mm float64) float64 { return math.Round(mm/precision)*precision + 0 }
 
 // outlines returns each part of a path as straight lines, after mapping it. Mapping comes first, so that
 // the lines are as close to the curve as they should be at its real size.
-func outlines(p *path.Path, m affine) []job.Shape {
+func outlines(p *path.Path, m affine, filled bool) []job.Shape {
 	var (
 		shapes []job.Shape
 		shape  job.Shape
 	)
 
 	end := func() {
+		// A fill has an edge back to the start, even if the path isn't closed. Two points enclose nothing.
+		if filled && len(shape) > 2 && shape[0] != shape[len(shape)-1] {
+			shape = append(shape, shape[0])
+		}
+
 		if len(shape) > 1 {
 			shapes = append(shapes, shape)
 		}
@@ -202,7 +208,7 @@ func (r *reader) keepsAll(clip *svg.ClipPath, g *svg.Group, shapes []job.Shape) 
 
 	toPage := r.toPage(rect.AbsTransform(), clip.Transform(), g.AbsTransform())
 
-	lo, hi, ok := rectangle(outlines(rect.Data(), toPage))
+	lo, hi, ok := rectangle(outlines(rect.Data(), toPage, false))
 	if !ok {
 		return false
 	}
