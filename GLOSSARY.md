@@ -17,6 +17,10 @@ _Avoid_: Carriage, slot
 What sits in a holder and touches the material, such as a blade or a pen.
 _Avoid_: Attachment
 
+**Verified firmware**:
+A firmware version that groundhog has been shown to work with, by running real jobs on a cutter that reports it.
+_Avoid_: Supported, compatible, validated
+
 ### Jobs
 
 **Job**:
