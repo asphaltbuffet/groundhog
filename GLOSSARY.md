@@ -56,6 +56,10 @@ _Avoid_: Board, sheet, bed
 Named settings, such as force, speed, and depth, for using a tool on a material.
 _Avoid_: Profile, cut settings
 
+**Starter preset**:
+A material preset that comes with groundhog, confirmed by a test cut or test drawing.
+_Avoid_: Default preset, built-in preset
+
 ### Checking and care
 
 **Test cut**:
