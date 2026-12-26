@@ -1,0 +1,5 @@
+kind: Added
+body: '`presets` lists your material presets, and says what is wrong with those that can''t be used'
+time: 2026-12-26T12:00:00.000000000-05:00
+custom:
+    Issue: '#43'
