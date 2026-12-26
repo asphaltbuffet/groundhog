@@ -21,12 +21,14 @@ type Shape []Point
 
 // Tool is what touches the material.
 type Tool struct {
-	Name   string
-	Holder int
+	Name        string
+	Holder      int
+	Code        string // what the cutter reports for it
+	BladeOffset int    // how far a blade's tip trails behind, as the cutter's own number
 }
 
 // Pen returns the tool that draws.
-func Pen() Tool { return Tool{Name: "pen", Holder: 1} }
+func Pen() Tool { return Tool{Name: "pen", Holder: 1, Code: "7", BladeOffset: 0} }
 
 // Pass is one part of a job. Its settings are final, so nothing needs to look at the preset again.
 type Pass struct {
@@ -84,6 +86,9 @@ func New(mat Mat, placement Placement, passes []Pass) (Job, error) {
 
 	return job, nil
 }
+
+// Tool returns the tool that the job needs. Every pass uses the same one.
+func (j Job) Tool() Tool { return j.Passes[0].Tool }
 
 // Size returns the width and height of everything in the job.
 func (j Job) Size() (float64, float64) {

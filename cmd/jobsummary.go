@@ -23,6 +23,7 @@ type JobSummary struct {
 	Mat              string        `json:"mat"`
 	Offset           Offset        `json:"offset_mm"`
 	Size             Size          `json:"size_mm"`
+	Tools            []Tool        `json:"tools,omitempty"`   // what the holders have; not known in a dry run
 	StartingPosition string        `json:"starting_position"` // what the user must know about it
 	Warnings         []string      `json:"warnings"`
 }
@@ -105,6 +106,10 @@ func (s JobSummary) WriteText(w io.Writer) error {
 	line("Mat", "%s", s.Mat)
 	line("Offset", "%s mm across, %s mm down", decimal(s.Offset.Across), decimal(s.Offset.Down))
 	line("Size", "%s x %s mm", decimal(s.Size.Width), decimal(s.Size.Height))
+
+	for _, tool := range s.Tools {
+		line(fmt.Sprintf("Tool %d", tool.Holder), "%s", tool.text())
+	}
 
 	fmt.Fprintf(&text, "\n%s\n", startingPosition)
 

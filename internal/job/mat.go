@@ -7,6 +7,7 @@ import "fmt"
 // Mat is a mat that groundhog can use, with the size of its cutting area.
 type Mat struct {
 	Name          string
+	Code          int // the cutter's number for it
 	Width, Height float64
 }
 
@@ -20,7 +21,7 @@ func FindMat(name string) (Mat, error) {
 
 	switch name {
 	case "12x12":
-		return Mat{Name: name, Width: side, Height: side}, nil
+		return Mat{Name: name, Code: 1, Width: side, Height: side}, nil
 	case "12x24", "24x24":
 		return Mat{}, fmt.Errorf("the mat %q isn't supported yet; %s", name, only)
 	case "none":

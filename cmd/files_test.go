@@ -32,6 +32,13 @@ func runWithHost(
 ) sealeyetest.Result {
 	t.Helper()
 
+	opts = append([]sealeyetest.Option{sealeyetest.Env("HOME", "/home/me"), sealeyetest.WithFiles(files)}, opts...)
+
+	return sealeyetest.Run(t, appWithFiles(host, files), line, opts...)
+}
+
+// appWithFiles is a program that can list the directories in files. The cutter's firmware is verified.
+func appWithFiles(host *fakeHost, files *sealeyetest.Files) *sealeye.App {
 	app := cmd.NewAppWith(host, verifiedRecord())
 	app.Around = func(ctx context.Context, streams *sealeye.IO, next func(context.Context) error) error {
 		streams.Files = listableFiles{Files: streams.Files, memory: files}
@@ -39,9 +46,7 @@ func runWithHost(
 		return next(ctx)
 	}
 
-	opts = append([]sealeyetest.Option{sealeyetest.Env("HOME", "/home/me"), sealeyetest.WithFiles(files)}, opts...)
-
-	return sealeyetest.Run(t, app, line, opts...)
+	return app
 }
 
 // listableFiles adds to files in memory what sealeyetest lacks: reading a directory, as on a disk.

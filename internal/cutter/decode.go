@@ -10,7 +10,10 @@ import (
 // The values that callers may want to tell apart.
 const (
 	Ready       = "ready"
+	Busy        = "busy"
+	NoMedia     = "no media loaded"
 	Paused      = "paused"
+	Empty       = "empty" // nothing is in the tool holder
 	SensorError = "sensor error"
 	Unknown     = "unknown" // the reply isn't one that groundhog knows
 )
@@ -29,9 +32,9 @@ func decodeStatus(reply string) Reading {
 	case "0":
 		value = Ready
 	case "1":
-		value = "busy"
+		value = Busy
 	case "2":
-		value = "no media loaded"
+		value = NoMedia
 	case "3":
 		value = Paused
 	case "4":
@@ -73,7 +76,7 @@ func decodeTool(code string) Reading {
 
 	switch code {
 	case "0":
-		value = "empty"
+		value = Empty
 	case "1":
 		value = "ratchet blade"
 	case "2":

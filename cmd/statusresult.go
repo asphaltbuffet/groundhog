@@ -86,15 +86,7 @@ func newStatusResult(device usb.Device, report cutter.Report, record firmware.Re
 		USBID:    device.ID(),
 		Status:   newFact(report.Status, missing),
 		Firmware: newFirmware(report.Firmware, missing, record),
-	}
-
-	for i := range holders {
-		var reading *cutter.Reading
-		if i < len(report.Tools) {
-			reading = &report.Tools[i]
-		}
-
-		result.Tools = append(result.Tools, Tool{Holder: i + 1, Fact: newFact(reading, missing)})
+		Tools:    newTools(report.Tools, missing),
 	}
 
 	if verbose {
@@ -106,6 +98,22 @@ func newStatusResult(device usb.Device, report cutter.Report, record firmware.Re
 	}
 
 	return result
+}
+
+// newTools describes what is in each holder, or says why that is missing.
+func newTools(readings []cutter.Reading, missing string) []Tool {
+	tools := make([]Tool, 0, holders)
+
+	for i := range holders {
+		var reading *cutter.Reading
+		if i < len(readings) {
+			reading = &readings[i]
+		}
+
+		tools = append(tools, Tool{Holder: i + 1, Fact: newFact(reading, missing)})
+	}
+
+	return tools
 }
 
 // newFact describes a reading, or says why it is missing.
