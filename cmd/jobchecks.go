@@ -18,7 +18,7 @@ func checkCutter(report cutter.Report, record firmware.Record, j job.Job, opts r
 		return nil, err
 	}
 
-	warnings := []string{} // not nil, which would be null in JSON
+	var warnings []string
 
 	if f := report.Firmware; f != nil && !record.IsVerified(f.Value) {
 		problem := fmt.Sprintf("the firmware %s isn't verified", newFact(f, "").text())
