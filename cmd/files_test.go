@@ -5,6 +5,7 @@ package cmd_test
 import (
 	"context"
 	"io/fs"
+	"slices"
 	"testing"
 
 	"github.com/asphaltbuffet/sealeye"
@@ -61,6 +62,8 @@ type linkedDir struct{ fs.ReadDirFile }
 
 func (d linkedDir) ReadDir(n int) ([]fs.DirEntry, error) {
 	entries, err := d.ReadDirFile.ReadDir(n)
+	slices.Reverse(entries) // in no particular order on a disk, so in reverse here
+
 	for i, entry := range entries {
 		entries[i] = linkEntry(entry.Name())
 	}

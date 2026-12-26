@@ -124,6 +124,14 @@ func TestStatusWarningColors(t *testing.T) {
 	assert.Contains(t, got.Stdout, "«warning:warning:» Jobs need")
 }
 
+func TestStatusWarningsComeBeforeExchanges(t *testing.T) {
+	t.Parallel()
+
+	got := runWithRecord(t, cutterWith("CAMEO 4 PRO V1.20"), firmware.Record{}, "status --verbose")
+
+	assert.Contains(t, got.Stdout, "\n\n"+unverifiedRemark+"\nfirst status query\n")
+}
+
 // Being verified and being the newest are separate facts.
 func TestStatusOlderVerifiedFirmware(t *testing.T) {
 	t.Parallel()
