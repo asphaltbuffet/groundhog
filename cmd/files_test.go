@@ -32,7 +32,7 @@ func runWithHost(
 ) sealeyetest.Result {
 	t.Helper()
 
-	app := cmd.NewAppWith(host)
+	app := cmd.NewAppWith(host, verifiedRecord())
 	app.Around = func(ctx context.Context, streams *sealeye.IO, next func(context.Context) error) error {
 		streams.Files = listableFiles{Files: streams.Files, memory: files}
 

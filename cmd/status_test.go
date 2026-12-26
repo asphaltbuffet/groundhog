@@ -18,6 +18,7 @@ import (
 	"github.com/asphaltbuffet/groundhog/cmd"
 	"github.com/asphaltbuffet/groundhog/internal/cutter"
 	"github.com/asphaltbuffet/groundhog/internal/cutter/cuttertest"
+	"github.com/asphaltbuffet/groundhog/internal/firmware"
 	"github.com/asphaltbuffet/groundhog/internal/usb"
 )
 
@@ -54,14 +55,32 @@ func hostWith(fake *cuttertest.Fake) *fakeHost {
 	return &fakeHost{devices: []usb.Device{pro()}, cutter: fake}
 }
 
-// run runs a command line in a bubble with a fake clock.
+// verifiedRecord has the firmware of the fake and the recorded cutters, so that tests about other
+// things see no remarks about it.
+func verifiedRecord() firmware.Record {
+	return firmware.Record{Verified: []firmware.Verified{
+		{Text: "CAMEO 4 PRO V5.05", Evidence: "https://example.com/5.05"},
+		{Text: "CAMEO 4 PRO V1.20", Evidence: "https://example.com/1.20"},
+	}}
+}
+
+// run runs a command line in a bubble with a fake clock. The cutter's firmware is verified.
 func run(t *testing.T, host *fakeHost, line string, opts ...sealeyetest.Option) sealeyetest.Result {
+	t.Helper()
+
+	return runWithRecord(t, host, verifiedRecord(), line, opts...)
+}
+
+// runWithRecord is like run, with the given facts about firmware.
+func runWithRecord(
+	t *testing.T, host *fakeHost, record firmware.Record, line string, opts ...sealeyetest.Option,
+) sealeyetest.Result {
 	t.Helper()
 
 	var got sealeyetest.Result
 
 	synctest.Test(t, func(t *testing.T) {
-		got = sealeyetest.Run(t, cmd.NewAppWith(host), line, opts...)
+		got = sealeyetest.Run(t, cmd.NewAppWith(host, record), line, opts...)
 	})
 
 	return got
@@ -94,7 +113,10 @@ func TestStatusJSON(t *testing.T) {
 		"model": "Cameo 4 Pro",
 		"usb_id": "0b4d:1139",
 		"status": {"value": "ready", "raw": "0"},
-		"firmware": {"value": "CAMEO 4 PRO V5.05", "raw": "CAMEO 4 PRO V5.05    "},
+		"firmware": {
+			"value": "CAMEO 4 PRO V5.05", "raw": "CAMEO 4 PRO V5.05    ",
+			"verified": true, "newer_listed": null
+		},
 		"tools": [
 			{"holder": 1, "value": "AutoBlade", "raw": "2"},
 			{"holder": 2, "value": "empty", "raw": "0"}
@@ -134,7 +156,10 @@ func TestStatusVerboseJSON(t *testing.T) {
 		"model": "Cameo 4 Pro",
 		"usb_id": "0b4d:1139",
 		"status": {"value": "paused", "raw": "3"},
-		"firmware": {"value": "unavailable while paused", "raw": null},
+		"firmware": {
+			"value": "unavailable while paused", "raw": null,
+			"verified": null, "newer_listed": null
+		},
 		"tools": [
 			{"holder": 1, "value": "unavailable while paused", "raw": null},
 			{"holder": 2, "value": "unavailable while paused", "raw": null}
@@ -353,7 +378,7 @@ func TestStatusInterrupted(t *testing.T) {
 		var stdout, stderr strings.Builder
 
 		fake := &cuttertest.Fake{}
-		got := cmd.NewAppWith(hostWith(fake)).Invoke(ctx, sealeye.Invocation{
+		got := cmd.NewAppWith(hostWith(fake), verifiedRecord()).Invoke(ctx, sealeye.Invocation{
 			Args: []string{"status"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr,
 		})
 

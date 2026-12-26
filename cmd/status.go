@@ -11,6 +11,7 @@ import (
 	"github.com/asphaltbuffet/sealeye"
 
 	"github.com/asphaltbuffet/groundhog/internal/cutter"
+	"github.com/asphaltbuffet/groundhog/internal/firmware"
 	"github.com/asphaltbuffet/groundhog/internal/usb"
 )
 
@@ -27,7 +28,7 @@ type statusInput struct {
 	Verbose bool
 }
 
-func newStatusCommand(host usbHost) sealeye.CommandOrGroup {
+func newStatusCommand(host usbHost, record firmware.Record) sealeye.CommandOrGroup {
 	return &sealeye.Command[statusInput, StatusResult]{
 		Name:  "status",
 		Short: "show the cutter's status, firmware and tools",
@@ -40,12 +41,14 @@ Nothing moves and no setting changes.`,
 			b.Flag(&in.Verbose, "verbose", "", "also show every query and reply as it was sent")
 		},
 		Run: func(ctx context.Context, streams *sealeye.IO, in statusInput) (StatusResult, error) {
-			return runStatus(ctx, streams, host, in)
+			return runStatus(ctx, streams, host, record, in)
 		},
 	}
 }
 
-func runStatus(ctx context.Context, streams *sealeye.IO, host usbHost, in statusInput) (StatusResult, error) {
+func runStatus(
+	ctx context.Context, streams *sealeye.IO, host usbHost, record firmware.Record, in statusInput,
+) (StatusResult, error) {
 	device, err := findCutter(host)
 	if err != nil {
 		return StatusResult{}, err
@@ -62,7 +65,7 @@ func runStatus(ctx context.Context, streams *sealeye.IO, host usbHost, in status
 		streams.Warn("could not give the cutter back to the system: %v", closeErr)
 	}
 
-	return newStatusResult(device, report, in.Verbose), sealeye.KeepResult(err)
+	return newStatusResult(device, report, record, in.Verbose), sealeye.KeepResult(err)
 }
 
 // findCutter returns the only supported cutter. It sends nothing to any device.
