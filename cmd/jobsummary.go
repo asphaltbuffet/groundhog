@@ -19,13 +19,13 @@ the last job didn't finish cleanly, or if you aren't sure.`
 
 // JobSummary is what a job will do.
 type JobSummary struct {
-	Passes           []PassSummary `json:"passes"`
-	Mat              string        `json:"mat"`
-	Offset           Offset        `json:"offset_mm"`
-	Size             Size          `json:"size_mm"`
-	Tools            []Tool        `json:"tools,omitempty"`   // what the holders have; not known in a dry run
-	StartingPosition string        `json:"starting_position"` // what the user must know about it
-	Warnings         []string      `json:"warnings"`
+	Passes           []PassSummary    `json:"passes"`
+	Mat              string           `json:"mat"`
+	Offset           Offset           `json:"offset_mm"`
+	Size             Size             `json:"size_mm"`
+	Tools            []Tool           `json:"tools,omitempty"`   // what the holders have; not known in a dry run
+	StartingPosition string           `json:"starting_position"` // what the user must know about it
+	Warnings         sealeye.Warnings `json:"warnings"`
 }
 
 // PassSummary is what one pass of a job will do, with its final settings.
@@ -60,7 +60,6 @@ func newJobSummary(j job.Job) JobSummary {
 		Offset:           Offset{Across: j.Placement.Offset.X, Down: j.Placement.Offset.Y},
 		Size:             Size{Width: roundLength(width), Height: roundLength(height)},
 		StartingPosition: strings.ReplaceAll(startingPosition, "\n", " "),
-		Warnings:         []string{}, // not nil, which would be null in JSON
 	}
 
 	for _, pass := range j.Passes {
@@ -86,8 +85,6 @@ func decimal(length float64) string { return strconv.FormatFloat(length, 'f', -1
 
 // WriteText prints the passes, what they share, and what the user should know before the job starts.
 func (s JobSummary) WriteText(w io.Writer) error {
-	paint := sealeye.Paint(w)
-
 	var text strings.Builder
 
 	line := func(label, format string, args ...any) {
@@ -113,15 +110,17 @@ func (s JobSummary) WriteText(w io.Writer) error {
 
 	fmt.Fprintf(&text, "\n%s\n", startingPosition)
 
-	for i, warning := range s.Warnings {
-		if i == 0 {
-			text.WriteString("\n")
-		}
-
-		fmt.Fprintf(&text, "%s %s\n", paint(sealeye.RoleWarning, "warning:"), warning)
+	if len(s.Warnings) > 0 {
+		text.WriteString("\n")
 	}
 
-	if _, err := io.WriteString(w, text.String()); err != nil {
+	// The warnings are styled for w, so they are printed to it and not collected with the rest.
+	_, err := io.WriteString(w, text.String())
+	if err == nil {
+		err = s.Warnings.Print(w)
+	}
+
+	if err != nil {
 		return fmt.Errorf("printing the summary: %w", err)
 	}
 

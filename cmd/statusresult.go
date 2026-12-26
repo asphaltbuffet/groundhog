@@ -20,12 +20,13 @@ const holders = 2
 
 // StatusResult is what a cutter said about itself.
 type StatusResult struct {
-	Model     string     `json:"model"`
-	USBID     string     `json:"usb_id"`
-	Status    Fact       `json:"status"`
-	Firmware  Firmware   `json:"firmware"`
-	Tools     []Tool     `json:"tools"`
-	Exchanges []Exchange `json:"exchanges,omitempty"` // only if the user asked for them
+	Model     string           `json:"model"`
+	USBID     string           `json:"usb_id"`
+	Status    Fact             `json:"status"`
+	Firmware  Firmware         `json:"firmware"`
+	Tools     []Tool           `json:"tools"`
+	Warnings  sealeye.Warnings `json:"warnings"`            // remarks about the firmware
+	Exchanges []Exchange       `json:"exchanges,omitempty"` // only if the user asked for them
 }
 
 // Fact is one value that the cutter gave.
@@ -88,6 +89,8 @@ func newStatusResult(device usb.Device, report cutter.Report, record firmware.Re
 		Firmware: newFirmware(report.Firmware, missing, record),
 		Tools:    newTools(report.Tools, missing),
 	}
+
+	result.Warnings = result.Firmware.remarks()
 
 	if verbose {
 		for _, e := range report.Exchanges {
@@ -153,7 +156,7 @@ func escape(raw string) string {
 	return quoted[1 : len(quoted)-1]
 }
 
-// WriteText prints a line for each fact, then remarks about the firmware, and then the exchanges.
+// WriteText prints a line for each fact, then the warnings, and then the exchanges.
 func (r StatusResult) WriteText(w io.Writer) error {
 	paint := sealeye.Paint(w)
 
@@ -174,23 +177,31 @@ func (r StatusResult) WriteText(w io.Writer) error {
 		line(fmt.Sprintf("Tool %d", tool.Holder), value)
 	}
 
-	for i, remark := range r.Firmware.remarks() {
-		if i == 0 {
-			text.WriteString("\n")
-		}
-
-		text.WriteString(remark + "\n")
+	if len(r.Warnings) > 0 {
+		text.WriteString("\n")
 	}
+
+	// The warnings are styled for w, so they are printed to it between the rest.
+	_, err := io.WriteString(w, text.String())
+	if err == nil {
+		err = r.Warnings.Print(w)
+	}
+
+	var exchanges strings.Builder
 
 	for i, e := range r.Exchanges {
 		if i == 0 {
-			text.WriteString("\n")
+			exchanges.WriteString("\n")
 		}
 
-		fmt.Fprintf(&text, "%s\n  sent      %s\n  received  %s\n", e.Query, e.Sent.text(), e.Received.text())
+		fmt.Fprintf(&exchanges, "%s\n  sent      %s\n  received  %s\n", e.Query, e.Sent.text(), e.Received.text())
 	}
 
-	if _, err := io.WriteString(w, text.String()); err != nil {
+	if err == nil {
+		_, err = io.WriteString(w, exchanges.String())
+	}
+
+	if err != nil {
 		return fmt.Errorf("printing the status: %w", err)
 	}
 

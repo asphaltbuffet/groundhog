@@ -59,7 +59,7 @@ func drawAndAnswer(t *testing.T, machine *cuttertest.Machine, line string, answe
 	synctest.Test(t, func(t *testing.T) {
 		files := penFiles()
 
-		code = appWithFiles(hostWith(machine), files).Invoke(t.Context(), sealeye.Invocation{
+		code = appWithFiles(hostWith(machine)).Invoke(t.Context(), sealeye.Invocation{
 			Args: strings.Fields(line), Env: map[string]string{"HOME": "/home/me"}, Files: files, Dir: "/",
 			Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr,
 			Answer: func(question string) (string, bool) {
