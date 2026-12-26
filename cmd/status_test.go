@@ -120,7 +120,8 @@ func TestStatusJSON(t *testing.T) {
 		"tools": [
 			{"holder": 1, "value": "AutoBlade", "raw": "2"},
 			{"holder": 2, "value": "empty", "raw": "0"}
-		]
+		],
+		"warnings": []
 	}`, got.Stdout)
 }
 
@@ -164,6 +165,7 @@ func TestStatusVerboseJSON(t *testing.T) {
 			{"holder": 1, "value": "unavailable while paused", "raw": null},
 			{"holder": 2, "value": "unavailable while paused", "raw": null}
 		],
+		"warnings": [],
 		"exchanges": [
 			{
 				"query": "discarded input",

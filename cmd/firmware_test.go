@@ -6,13 +6,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/asphaltbuffet/sealeye/sealeyetest"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/asphaltbuffet/groundhog/internal/cutter/cuttertest"
 	"github.com/asphaltbuffet/groundhog/internal/firmware"
 )
 
-const unverifiedRemark = "Jobs need --ignore-firmware-check, because this firmware isn't verified.\n"
+const unverifiedRemark = "warning: Jobs need --ignore-firmware-check, because this firmware isn't verified.\n"
 
 // cutterWith is a ready cutter that gives the text as its firmware.
 func cutterWith(text string) *fakeHost {
@@ -69,7 +70,7 @@ func TestStatusBuiltInFirmwareFacts(t *testing.T) {
 
 			want := "\n" + unverifiedRemark
 			if tt.newer != "" {
-				want += "Silhouette lists a newer version, " + tt.newer + ", as of 2026-12-25:\n" +
+				want += "warning: Silhouette lists a newer version, " + tt.newer + ", as of 2026-12-25:\n" +
 					"https://www.silhouetteamerica.com/software/release-notes/id/29\n"
 			}
 
@@ -107,8 +108,20 @@ func TestStatusOlderFirmwareJSON(t *testing.T) {
 		"tools": [
 			{"holder": 1, "value": "AutoBlade", "raw": "2"},
 			{"holder": 2, "value": "empty", "raw": "0"}
+		],
+		"warnings": [
+			"Jobs need --ignore-firmware-check, because this firmware isn't verified.",
+			"Silhouette lists a newer version, V1.20, as of 2026-12-25:\nhttps://www.silhouetteamerica.com/software/release-notes/id/29"
 		]
 	}`, got.Stdout)
+}
+
+func TestStatusWarningColors(t *testing.T) {
+	t.Parallel()
+
+	got := runWithRecord(t, cutterWith("CAMEO 4 PRO V1.20"), firmware.Record{}, "status", sealeyetest.Marked())
+
+	assert.Contains(t, got.Stdout, "«warning:warning:» Jobs need")
 }
 
 // Being verified and being the newest are separate facts.
@@ -122,7 +135,7 @@ func TestStatusOlderVerifiedFirmware(t *testing.T) {
 
 	assert.Equal(t, 0, got.Code)
 	assert.NotContains(t, got.Stdout, "--ignore-firmware-check")
-	assert.Contains(t, got.Stdout, "\n\nSilhouette lists a newer version, V1.20, as of 2026-12-25:\n")
+	assert.Contains(t, got.Stdout, "\n\nwarning: Silhouette lists a newer version, V1.20, as of 2026-12-25:\n")
 }
 
 // The whole text has to match, so a verified version says nothing about another model.
