@@ -37,6 +37,10 @@ _Avoid_: Profile, cut settings
 A small shape cut to check settings for a material. It changes nothing stored on the cutter.
 _Avoid_: Test, calibration cut
 
+**Test drawing**:
+A small shape drawn to check a pen and its settings. Like a test cut, it changes nothing stored on the cutter.
+_Avoid_: Test, pen test
+
 **Calibration**:
 Measuring an error in the cutter's output and correcting for it.
 _Avoid_: Adjustment, tuning
@@ -44,7 +48,3 @@ _Avoid_: Adjustment, tuning
 **Maintenance**:
 Physical care of the cutter, such as cleaning it, replacing a blade, or positioning the carriage for access.
 _Avoid_: Service
-
-**Self-test**:
-A check that the cutter's connection, tools, and motion work.
-_Avoid_: Test, diagnostics
