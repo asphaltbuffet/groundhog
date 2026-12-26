@@ -1,0 +1,5 @@
+kind: Added
+body: '`draw` draws every visible shape of an SVG with a pen, at its real size and page position'
+time: 2026-12-26T15:00:00.000000000-05:00
+custom:
+    Issue: '#49'

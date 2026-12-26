@@ -38,11 +38,16 @@ type jobRunner struct {
 	record firmware.Record
 }
 
-// run checks the cutter, asks the user, and does the job. A dry run only returns the summary.
+// run checks the cutter, asks the user, and does the job. A dry run only returns the summary. The
+// warnings are those about the artwork.
 //
 // The summary of a real run goes to stderr, above the question. It is the result only for JSON.
-func (r jobRunner) run(ctx context.Context, streams *sealeye.IO, j job.Job, opts runOptions) (*JobSummary, error) {
+func (r jobRunner) run(
+	ctx context.Context, streams *sealeye.IO, j job.Job, warnings []string, opts runOptions,
+) (*JobSummary, error) {
 	summary := newJobSummary(j)
+	summary.Warnings = warnings
+
 	if opts.DryRun {
 		return &summary, nil
 	}
@@ -72,11 +77,12 @@ func (r jobRunner) prepare(
 		return err
 	}
 
-	summary.Warnings, err = checkCutter(report, r.record, j, opts)
+	warnings, err := checkCutter(report, r.record, j, opts)
 	if err != nil {
 		return err
 	}
 
+	summary.Warnings = append(summary.Warnings, warnings...)
 	summary.Tools = newTools(report.Tools, notRead)
 
 	if err = confirm(ctx, streams, j, opts, *summary); err != nil {

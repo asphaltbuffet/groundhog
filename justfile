@@ -35,7 +35,7 @@ snapshot:
 # Remove build output
 [group('build')]
 clean:
-    rm -rf bin dist completions manpages
+    rm -rf bin dist completions manpages THIRD_PARTY_NOTICES
 
 # Run the tests with the race detector
 [group('check')]
