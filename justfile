@@ -59,7 +59,7 @@ lint: generate
     go mod tidy -diff
     alejandra --check --quiet flake.nix
     just --fmt --check
-    readme-lint README.md --no-colour
+    readme-lint README.md --no-colour --min-score 90
 
 # Fix what the Go linters can fix
 [group('change')]

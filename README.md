@@ -2,6 +2,196 @@
 
 Communicate with Silhouette cutters from the command line.
 
+[![CI](https://github.com/asphaltbuffet/groundhog/actions/workflows/ci.yml/badge.svg)](https://github.com/asphaltbuffet/groundhog/actions/workflows/ci.yml)
+[![Coverage](https://codecov.io/gh/asphaltbuffet/groundhog/branch/main/graph/badge.svg)](https://codecov.io/gh/asphaltbuffet/groundhog)
+[![License](https://img.shields.io/github/license/asphaltbuffet/groundhog)](LICENSE)
+[![Go version](https://img.shields.io/github/go-mod/go-version/asphaltbuffet/groundhog)](go.mod)
+
+[What it is](#what-it-is) · [Install](#install) · [Quickstart](#quickstart) · [Config](#config) ·
+[Development](#development)
+
+```mermaid
+flowchart LR
+    svg[SVG file] --> draw[groundhog draw]
+    preset[material preset] --> draw
+    draw -->|--dry-run| summary[job summary]
+    draw -->|you confirm| cutter[cutter, over USB]
+```
+
+---
+
+## What it is
+
+A cutter needs to be told where to move, how hard to press and how fast to go. groundhog does that from a
+terminal: it reads your artwork, takes the settings from a small file that you own, and shows you the job before
+anything moves.
+
+- **Draw** the outlines in an SVG with a pen, at their real size, so what you laid out is what you get.
+- **Check** a job with `--dry-run`, which needs no cutter, so mistakes cost no material.
+- **Refuse** text, clipping and masks, and say how to fix each one, so that they don't go missing unnoticed.
+- **Keep** your settings in material presets, so that you don't retype force and speed for every job.
+- **Test** a pen and its settings with a small shape before committing a whole sheet to them.
+
+> [!IMPORTANT]
+> groundhog is in early development and has no release yet. It works with the Silhouette Cameo 4 Pro over USB,
+> with a pen and a 12x12 mat. It draws; it does not cut yet. A job that has started can't be canceled from
+> groundhog, so use the cutter's own buttons.
+
+<details>
+<summary>How it treats your artwork</summary>
+
+- Every visible outline is drawn, whether it is stroked, filled or both.
+- The page's top-left corner is that of the cutting area, unless `--offset` moves the artwork.
+- Text, clipping and masks stop the job, and every problem is listed with its fix.
+- Embedded images are left out, with a warning.
+- A file without a physical size is read at 96 px per inch, with a warning that shows the size.
+- CSS that sets a size or position, and SVG filters, are ignored without a warning. Check the size in the job
+  summary.
+
+</details>
+
+## Install
+
+### Requirements
+
+| What         | Detail                                                                       |
+|--------------|------------------------------------------------------------------------------|
+| System       | Linux; releases are built for x86_64                                         |
+| Go           | 1.27.5 or newer; with `GOTOOLCHAIN=auto`, an older Go downloads it           |
+| Cutter       | Silhouette Cameo 4 Pro on USB; not needed for `--dry-run` or `presets`       |
+| Permissions  | a udev rule, to use the cutter without root                                  |
+
+```sh
+go install github.com/asphaltbuffet/groundhog@latest
+```
+
+Check that it works:
+
+```sh
+groundhog --version
+```
+
+To use the cutter without root, save the output of this command where it tells you to:
+
+```sh
+groundhog udev-rule
+```
+
+On NixOS, `groundhog udev-rule --nixos` prints a module instead. For shell completion, see
+`groundhog completion --help`.
+
+## Quickstart
+
+Make a preset for your pen. These values are an example; adjust them for your pen and material.
+
+```sh
+mkdir -p ~/.config/groundhog/presets
+printf 'tool = "pen"\nforce = 10\nspeed = 5\n' > ~/.config/groundhog/presets/pen.toml
+printf 'mat = "12x12"\n' > ~/.config/groundhog/config.toml
+```
+
+The last line replaces any `config.toml` that you already have. Then check a drawing without a cutter:
+
+```sh
+groundhog draw card.svg --preset pen --dry-run
+```
+
+For a 100 x 60 mm page with a rounded rectangle and a circle, this prints:
+
+```text
+Pass 1        2 shapes, 367.4 mm of lines
+  Preset      pen
+  Tool        pen in holder 1
+  Force       10
+  Speed       5 cm/s
+  Repeat      1
+Mat           12x12
+Offset        0 mm across, 0 mm down
+Size          90 x 50 mm
+
+The job starts from the cutter's current origin, which groundhog can't check. Unload and reload the mat if
+the last job didn't finish cleanly, or if you aren't sure.
+```
+
+With the cutter connected and the mat loaded, check the cutter, try the pen, then draw:
+
+```sh
+groundhog status
+groundhog test draw --preset pen
+groundhog draw card.svg --preset pen
+```
+
+### Scripts
+
+`draw` and `test draw` ask before anything moves. `--yes` starts without asking, and still makes every check.
+`--json` prints results as JSON.
+
+```sh
+groundhog draw card.svg --preset pen --yes --json
+```
+
+## Config
+
+groundhog's config folder is `$XDG_CONFIG_HOME/groundhog`, or `~/.config/groundhog` if that variable isn't set.
+groundhog reads these files and never writes them:
+
+| Path              | Holds                                |
+|-------------------|--------------------------------------|
+| `config.toml`     | settings for every job; optional     |
+| `presets/*.toml`  | one material preset each             |
+
+`config.toml` has two keys:
+
+```toml
+mat = "12x12"                # the usual mat; --mat overrides it
+presets_dir = "~/cutting"    # where the presets are, if not in presets/
+```
+
+A preset's file name is its name, in lowercase letters, digits and hyphens. A pen preset looks like this:
+
+```toml
+description = "black fineliner on card"
+tool = "pen"
+force = 10       # 1 to 33
+speed = 5        # 1 to 30, in cm/s
+repeat = 1       # 1 to 10; optional
+```
+
+`groundhog presets` lists your presets, and says what is wrong with any that can't be used.
+`groundhog presets --help` describes every key.
+
+## Development
+
+The tools come from [`flake.nix`](flake.nix), and [`justfile`](justfile) has the tasks.
+
+```sh
+nix develop
+just test    # tests with the race detector
+just lint    # linters and format checks
+just fmt     # format Go, Nix and the justfile
+```
+
+Tests run against a fake cutter, so they need no hardware.
+
+### Architecture in 30 seconds
+
+A command in `cmd` turns its input into a job, which `internal/job` checks against the mat. The job then runs on
+the cutter. The terms are defined in [`GLOSSARY.md`](GLOSSARY.md).
+
+```text
+cmd/         # commands, job summary and confirmation
+internal/    # artwork, config, jobs and the cutter
+docs/        # research notes and agent guidance
+scripts/     # release, completion, man page and notice scripts
+```
+
+### Further reading
+
+- [How the Cameo 4 Pro communicates](docs/research/cameo-4-pro-communication.md)
+- [Tools and settings of the Cameo 4 Pro](docs/research/cameo-4-pro-tools-and-settings.md)
+- [SVG and DXF in Go](docs/research/svg-and-dxf-in-go.md)
+- [Issues and specs](https://github.com/asphaltbuffet/groundhog/issues)
+
 ## License
 
 SPDX-License-Identifier: `GPL-3.0-or-later`
