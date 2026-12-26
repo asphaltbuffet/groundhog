@@ -33,7 +33,7 @@ func runWithHost(
 	return sealeyetest.Run(t, appWithFiles(host), line, opts...)
 }
 
-// appWithFiles is a program whose files are all links. The cutter's firmware is verified.
+// appWithFiles is a program whose directory entries are all links. The cutter's firmware is verified.
 func appWithFiles(host *fakeHost) *sealeye.App {
 	app := cmd.NewAppWith(host, verifiedRecord())
 	app.Around = func(ctx context.Context, streams *sealeye.IO, next func(context.Context) error) error {
