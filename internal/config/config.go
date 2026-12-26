@@ -22,7 +22,7 @@ type Files interface {
 // Config is the user's main config, with defaults for what it leaves out.
 type Config struct {
 	PresetsDir string // an absolute path; the directory may not exist
-	Mat        string // the usual mat, such as "12x12"; empty if there is none
+	Mat        string // the usual mat, such as "12x12"; "none" is no mat, and empty is not set
 }
 
 // Load reads the main config. A missing file is not an error.

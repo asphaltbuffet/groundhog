@@ -57,8 +57,9 @@ letters, digits and hyphens. It can set:
   repeat       1 to 10 (optional)
   description  any text (optional)
 
-The presets directory is ~/.config/groundhog/presets, unless presets_dir in
-~/.config/groundhog/config.toml names another one. Files that can't be used are listed with the reason.`,
+The presets directory is presets in groundhog's config folder, unless presets_dir in the config.toml there
+names another one. The config folder is $XDG_CONFIG_HOME/groundhog, or ~/.config/groundhog if that variable
+isn't set. Files that can't be used are listed with the reason.`,
 		Examples: []string{"presets", "presets --json"},
 		Run: func(_ context.Context, streams *sealeye.IO, _ sealeye.None) (PresetsResult, error) {
 			return listPresets(streams)
