@@ -2,9 +2,14 @@
 
 package cmd
 
-import "github.com/asphaltbuffet/sealeye"
+import (
+	"github.com/asphaltbuffet/sealeye"
 
-// NewAppWith returns the program with a replacement for the computer's USB system.
-func NewAppWith(host usbHost) *sealeye.App {
-	return newApp(host)
+	"github.com/asphaltbuffet/groundhog/internal/firmware"
+)
+
+// NewAppWith returns the program with replacements for the computer's USB system and the built-in
+// facts about firmware.
+func NewAppWith(host usbHost, record firmware.Record) *sealeye.App {
+	return newApp(host, record)
 }

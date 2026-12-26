@@ -1,0 +1,5 @@
+kind: Added
+body: '`status` says when the firmware isn''t verified, and when Silhouette lists a newer version'
+time: 2026-12-26T13:00:00.000000000-05:00
+custom:
+    Issue: '#45'

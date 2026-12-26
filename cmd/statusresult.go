@@ -11,6 +11,7 @@ import (
 	"github.com/asphaltbuffet/sealeye"
 
 	"github.com/asphaltbuffet/groundhog/internal/cutter"
+	"github.com/asphaltbuffet/groundhog/internal/firmware"
 	"github.com/asphaltbuffet/groundhog/internal/usb"
 )
 
@@ -22,7 +23,7 @@ type StatusResult struct {
 	Model     string     `json:"model"`
 	USBID     string     `json:"usb_id"`
 	Status    Fact       `json:"status"`
-	Firmware  Fact       `json:"firmware"`
+	Firmware  Firmware   `json:"firmware"`
 	Tools     []Tool     `json:"tools"`
 	Exchanges []Exchange `json:"exchanges,omitempty"` // only if the user asked for them
 }
@@ -34,6 +35,24 @@ type Fact struct {
 	// Raw is the part of the reply that the value comes from, escaped as in a Go string. It is nil
 	// if the value wasn't read.
 	Raw *string `json:"raw"`
+}
+
+// Firmware is what the cutter runs, and what groundhog knows about it.
+type Firmware struct {
+	Fact
+
+	// Verified is nil if the firmware wasn't read. Jobs need --ignore-firmware-check if it is false.
+	Verified *bool `json:"verified"`
+
+	// NewerListed is nil if no newer version is known, which doesn't mean that there is none.
+	NewerListed *ListedFirmware `json:"newer_listed"`
+}
+
+// ListedFirmware is a version that Silhouette's page listed on the day it was checked.
+type ListedFirmware struct {
+	Version string `json:"version"`
+	Checked string `json:"checked"`
+	Page    string `json:"page"`
 }
 
 // Tool is what a tool holder contains.
@@ -56,7 +75,7 @@ type Data struct {
 	Text string `json:"text"` // escaped as in a Go string
 }
 
-func newStatusResult(device usb.Device, report cutter.Report, verbose bool) StatusResult {
+func newStatusResult(device usb.Device, report cutter.Report, record firmware.Record, verbose bool) StatusResult {
 	missing := notRead
 	if report.Paused() {
 		missing = unavailablePaused
@@ -66,7 +85,7 @@ func newStatusResult(device usb.Device, report cutter.Report, verbose bool) Stat
 		Model:    modelCameo4Pro,
 		USBID:    device.ID(),
 		Status:   newFact(report.Status, missing),
-		Firmware: newFact(report.Firmware, missing),
+		Firmware: newFirmware(report.Firmware, missing, record),
 	}
 
 	for i := range holders {
@@ -98,6 +117,23 @@ func newFact(reading *cutter.Reading, missing string) Fact {
 	return Fact{Value: reading.Value, Raw: new(escape(reading.Raw))}
 }
 
+func newFirmware(reading *cutter.Reading, missing string, record firmware.Record) Firmware {
+	result := Firmware{Fact: newFact(reading, missing)}
+	if reading == nil {
+		return result
+	}
+
+	result.Verified = new(record.IsVerified(reading.Value))
+
+	if newer := record.Listed.NewerThan(reading.Value); newer != "" {
+		result.NewerListed = &ListedFirmware{
+			Version: newer, Checked: record.Listed.Checked, Page: record.Listed.Page,
+		}
+	}
+
+	return result
+}
+
 func newData(data []byte) Data {
 	return Data{Hex: fmt.Sprintf("% x", data), Text: escape(string(data))}
 }
@@ -109,7 +145,7 @@ func escape(raw string) string {
 	return quoted[1 : len(quoted)-1]
 }
 
-// WriteText prints a line for each fact, and then the exchanges.
+// WriteText prints a line for each fact, then remarks about the firmware, and then the exchanges.
 func (r StatusResult) WriteText(w io.Writer) error {
 	paint := sealeye.Paint(w)
 
@@ -128,6 +164,14 @@ func (r StatusResult) WriteText(w io.Writer) error {
 		}
 
 		line(fmt.Sprintf("Tool %d", tool.Holder), value)
+	}
+
+	for i, remark := range r.Firmware.remarks() {
+		if i == 0 {
+			text.WriteString("\n")
+		}
+
+		text.WriteString(remark + "\n")
 	}
 
 	for i, e := range r.Exchanges {
@@ -160,6 +204,23 @@ func (f Fact) text() string {
 	}
 
 	return f.Value
+}
+
+// remarks are what the user should know about the firmware. Firmware that wasn't read has none.
+func (f Firmware) remarks() []string {
+	var remarks []string
+
+	if f.Verified != nil && !*f.Verified {
+		remarks = append(remarks, "Jobs need --ignore-firmware-check, because this firmware isn't verified.")
+	}
+
+	if newer := f.NewerListed; newer != nil {
+		remarks = append(remarks, fmt.Sprintf(
+			"Silhouette lists a newer version, %s, as of %s:\n%s", newer.Version, newer.Checked, newer.Page,
+		))
+	}
+
+	return remarks
 }
 
 func (d Data) text() string {
