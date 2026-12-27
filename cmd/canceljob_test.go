@@ -24,7 +24,7 @@ import (
 )
 
 const (
-	cancelMessage  = "canceling: the cutter finishes the current line first"
+	cancelMessage  = "canceling: the cutter usually stops within a few seconds, but may go on drawing"
 	reloadAdvice   = "Make sure to unload and reload the mat before the next job."
 	longLineSVG    = "/long.svg"
 	longLinePoints = 300 // enough for several writes
@@ -136,6 +136,7 @@ func assertCanceled(t *testing.T, machine *cuttertest.Machine, got sealeyetest.R
 
 	assert.Equal(t, 130, got.Code)
 	assert.Contains(t, got.Stderr, cancelMessage)
+	assert.Contains(t, got.Stderr, "Pause then Unload")
 	assert.Contains(t, got.Stderr, "power button")
 	assert.Contains(t, got.Stderr, "Ctrl+C again")
 	assert.Contains(t, got.Stderr, "may leave the cutter moving")
@@ -187,6 +188,8 @@ func TestDrawCancelWhilePaused(t *testing.T) {
 	})
 
 	assertCanceled(t, machine, got, 3)
+	// Somebody who is canceling must not be told to resume.
+	assert.Equal(t, 1, strings.Count(got.Stderr, "the cutter is paused"), got.Stderr)
 }
 
 // Nothing has moved yet, so there is nothing to cancel and no mat to reload.
@@ -243,6 +246,10 @@ func TestDrawEndsEarly(t *testing.T) {
 		want   []string
 	}{
 		"mat unloaded": {unload, []string{"the cutter stopped during the job; its status is no media loaded"}},
+		"canceled at the cutter": {
+			func(m *cuttertest.Machine) { m.State = cuttertest.StateCanceling },
+			[]string{"the job was canceled at the cutter"},
+		},
 		"mat unloaded while paused": {
 			func(m *cuttertest.Machine) {
 				m.Pause(time.Hour)

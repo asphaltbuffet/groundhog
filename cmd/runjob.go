@@ -21,9 +21,10 @@ import (
 )
 
 // cancelHelp ends the help of every command that moves the cutter.
-const cancelHelp = `Ctrl+C cancels a job that has started: the cutter finishes its current line, then the tool goes back to its
-start. This isn't an emergency stop; use the cutter's power button for that. A second Ctrl+C quits groundhog
-at once, and may leave the cutter moving. Closing the terminal cancels too.`
+const cancelHelp = `Ctrl+C cancels a job that has started, and the tool goes back to its start. The cutter usually stops within
+a few seconds, but may go on drawing: press Pause then Unload to stop it. This isn't an emergency stop; use
+the cutter's power button for that. A second Ctrl+C quits groundhog at once, and may leave the cutter moving.
+Closing the terminal cancels too.`
 
 // runOptions are the flags of every command that moves the cutter.
 type runOptions struct {
@@ -88,8 +89,9 @@ func (r jobRunner) run(
 }
 
 const (
-	cancelingMessage = "canceling: the cutter finishes the current line first. In an emergency, use its power button.\n" +
-		"Pressing Ctrl+C again quits groundhog at once, and may leave the cutter moving; \n" +
+	cancelingMessage = "canceling: the cutter usually stops within a few seconds, but may go on drawing. To stop it,\n" +
+		"press Pause then Unload, or use its power button.\n" +
+		"Pressing Ctrl+C again quits groundhog at once, and may leave the cutter moving;\n" +
 		"if you do, unload and reload the mat before the next job."
 	pausedMessage = "the cutter is paused; resume it there to go on with the job"
 )

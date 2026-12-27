@@ -241,9 +241,11 @@ func (l link) waitUntilReady(ctx context.Context) error {
 			return nil
 		case status.Value == Busy, status.Value == Canceling && l.canceling:
 		case status.Value == Paused:
-			if !paused && l.paused != nil {
+			if !paused && !l.canceling && l.paused != nil {
 				l.paused()
 			}
+		case status.Value == Canceling:
+			return errors.New("the job was canceled at the cutter")
 		default:
 			return fmt.Errorf("the cutter stopped during the job; its status is %s (raw %q)", status.Value, status.Raw)
 		}

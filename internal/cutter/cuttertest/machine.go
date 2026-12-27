@@ -108,10 +108,17 @@ func (m *Machine) Write(p []byte, timeout time.Duration) error {
 	case ToolsQuery:
 		m.answer(m.Tools)
 	case CancelRequest:
-		// It finishes the line that it is drawing, and forgets the rest.
-		m.resumeAt = time.Time{}
+		// It finishes the line that it is drawing, and forgets the rest. A paused one reports that it is
+		// for a moment longer.
+		left := min(m.Moving, max(0, time.Until(m.busyUntil)))
+
+		if m.status() == StatePaused {
+			m.resumeAt = time.Now().Add(time.Second)
+			left += time.Second
+		}
+
 		m.canceled = true
-		m.busyUntil = time.Now().Add(min(m.Moving, max(0, time.Until(m.busyUntil))))
+		m.busyUntil = time.Now().Add(left)
 	default:
 		m.obey(text)
 
