@@ -45,6 +45,11 @@ A named group of shapes in the artwork file, used to choose what goes in a pass.
 the job.
 _Avoid_: Group
 
+**Hatching**:
+Lines that groundhog adds inside a filled area of the artwork, so that the area comes out solid. A fill is part of the
+artwork; hatching is what groundhog does about it.
+_Avoid_: Fill, shading
+
 **Placement**:
 Where a job's artwork goes on the mat: its offset, rotation, scale, and copies. It applies to every pass alike.
 _Avoid_: Layout, position, transform
