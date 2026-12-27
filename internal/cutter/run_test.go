@@ -3,6 +3,7 @@
 package cutter_test
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -37,7 +38,7 @@ func TestRunSendsALongStrokeWithoutWaiting(t *testing.T) {
 
 	machine := cuttertest.WithPen()
 
-	synctest.Test(t, func(t *testing.T) { require.NoError(t, cutter.Run(t.Context(), machine, long)) })
+	synctest.Test(t, func(t *testing.T) { require.NoError(t, cutter.Run(t.Context(), machine, long, cutter.Watch{})) })
 
 	assert.Empty(t, machine.Faults)
 
@@ -64,4 +65,36 @@ func TestRunSendsALongStrokeWithoutWaiting(t *testing.T) {
 	}
 
 	assert.Equal(t, points, strings.Count(strings.Join(stroke[:queries], ""), "\x03"))
+}
+
+// lateCancel is a context that is canceled right after it was first asked.
+type lateCancel struct {
+	context.Context
+
+	asked *bool
+}
+
+func (c lateCancel) Err() error {
+	if !*c.asked {
+		*c.asked = true
+
+		return nil
+	}
+
+	return context.Canceled
+}
+
+func TestRunSendsNothingWhenCanceledBeforeTheFirstWrite(t *testing.T) {
+	t.Parallel()
+
+	machine := cuttertest.WithPen()
+
+	synctest.Test(t, func(t *testing.T) {
+		ctx := lateCancel{Context: t.Context(), asked: new(bool)}
+		err := cutter.Run(ctx, machine, job.Job{Passes: []job.Pass{{}}}, cutter.Watch{})
+
+		assert.ErrorIs(t, err, context.Canceled)
+	})
+
+	assert.Empty(t, machine.Writes)
 }

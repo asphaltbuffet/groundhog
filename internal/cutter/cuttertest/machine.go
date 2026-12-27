@@ -15,14 +15,16 @@ const (
 	StatusQuery   = "\x1b\x05"
 	FirmwareQuery = "FG\x03"
 	ToolsQuery    = "\x1b\x15"
+	CancelRequest = "\x1b\x09"
 )
 
 // The states that a [Machine] can be put in, as status codes.
 const (
-	StateReady  = "0"
-	StateBusy   = "1"
-	StateNoMat  = "2"
-	StatePaused = "3"
+	StateReady     = "0"
+	StateBusy      = "1"
+	StateNoMat     = "2"
+	StatePaused    = "3"
+	StateCanceling = "4"
 )
 
 // bytesPerSecond is how fast a real Cameo 4 Pro takes data.
@@ -42,6 +44,7 @@ type Machine struct {
 	Moving time.Duration
 
 	OnCommands func(text string) // called for each write of commands, once it was carried out
+	OnStatus   func(code string) // called for each status query, once it was answered
 	WriteErr   error             // what every write gives, if it isn't nil
 
 	Writes []string // everything that was sent, in order
@@ -51,6 +54,7 @@ type Machine struct {
 	input     string
 	busyUntil time.Time
 	resumeAt  time.Time
+	canceled  bool // whether it was told to cancel, which it reports while it still moves
 }
 
 // WithPen is a ready machine that has a pen in the first holder.
@@ -93,11 +97,28 @@ func (m *Machine) Write(p []byte, timeout time.Duration) error {
 
 	switch text {
 	case StatusQuery:
-		m.input += m.status() + "\x03"
+		code := m.status()
+		m.input += code + "\x03"
+
+		if m.OnStatus != nil {
+			m.OnStatus(code)
+		}
 	case FirmwareQuery:
 		m.answer(m.Firmware)
 	case ToolsQuery:
 		m.answer(m.Tools)
+	case CancelRequest:
+		// It finishes the line that it is drawing, and forgets the rest. A paused one reports that it is
+		// for a moment longer.
+		left := min(m.Moving, max(0, time.Until(m.busyUntil)))
+
+		if m.status() == StatePaused {
+			m.resumeAt = time.Now().Add(time.Second)
+			left += time.Second
+		}
+
+		m.canceled = true
+		m.busyUntil = time.Now().Add(left)
 	default:
 		m.obey(text)
 
@@ -141,6 +162,8 @@ func (m *Machine) status() string {
 		return m.State
 	case now.Before(m.resumeAt):
 		return StatePaused
+	case now.Before(m.busyUntil) && m.canceled:
+		return StateCanceling
 	case now.Before(m.busyUntil):
 		return StateBusy
 	default:
@@ -150,9 +173,13 @@ func (m *Machine) status() string {
 
 // answer replies to a query, unless the machine is paused: it then answers only the status query.
 func (m *Machine) answer(reply string) {
-	if m.status() != StatePaused {
-		m.input += reply + "\x03"
+	if m.status() == StatePaused {
+		m.faultf("a query other than for the status was sent while paused")
+
+		return
 	}
+
+	m.input += reply + "\x03"
 }
 
 // obey checks commands as strictly as it can, because a real cutter would just do something wrong.
@@ -178,6 +205,7 @@ func (m *Machine) obey(text string) {
 		m.faultf("%q was sent while the status was %s", text, m.status())
 	}
 
+	m.canceled = false
 	m.busyUntil = time.Now().Add(max(0, time.Until(m.busyUntil)) + m.Moving)
 }
 

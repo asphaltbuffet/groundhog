@@ -37,8 +37,7 @@ images are left out.
 It checks the cutter, shows a summary of the job, and asks before anything moves. With --dry-run it only
 checks the job and shows the summary, which needs no cutter.
 
-A job that has started can't be canceled from groundhog yet: Ctrl+C ends groundhog, but the cutter keeps
-moving. The cutter's own buttons still work.`,
+` + cancelHelp,
 		Examples: []string{
 			"draw card.svg --preset pen --dry-run",
 			"draw card.svg --preset pen --offset 20,35.5",

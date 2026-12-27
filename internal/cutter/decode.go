@@ -13,6 +13,7 @@ const (
 	Busy        = "busy"
 	NoMedia     = "no media loaded"
 	Paused      = "paused"
+	Canceling   = "canceling"
 	Empty       = "empty" // nothing is in the tool holder
 	SensorError = "sensor error"
 	Unknown     = "unknown" // the reply isn't one that groundhog knows
@@ -38,7 +39,7 @@ func decodeStatus(reply string) Reading {
 	case "3":
 		value = Paused
 	case "4":
-		value = "canceling"
+		value = Canceling
 	case "5":
 		value = "rejected"
 	}

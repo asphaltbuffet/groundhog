@@ -6,8 +6,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"os/signal"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/asphaltbuffet/sealeye"
 
@@ -16,6 +19,12 @@ import (
 	"github.com/asphaltbuffet/groundhog/internal/job"
 	"github.com/asphaltbuffet/groundhog/internal/usb"
 )
+
+// cancelHelp ends the help of every command that moves the cutter.
+const cancelHelp = `Ctrl+C cancels a job that has started, and the tool goes back to its start. The cutter usually stops within
+a few seconds, but may go on drawing: press Pause then Unload to stop it. This isn't an emergency stop; use
+the cutter's power button for that. A second Ctrl+C quits groundhog at once, and may leave the cutter moving.
+Closing the terminal cancels too.`
 
 // runOptions are the flags of every command that moves the cutter.
 type runOptions struct {
@@ -52,20 +61,86 @@ func (r jobRunner) run(
 		return &summary, nil
 	}
 
+	// The CLI library cancels the context on Ctrl+C and SIGTERM. Closing the terminal has to cancel too.
+	jobCtx, stop := jobContext(ctx)
+	defer stop()
+
 	err := withCutter(streams, r.host, func(_ usb.Device, conn cutter.Transport) error {
-		if err := r.prepare(ctx, streams, conn, j, opts, &summary); err != nil {
+		if err := r.prepare(jobCtx, streams, conn, j, opts, &summary); err != nil {
 			return err
 		}
 
-		return streams.Do(ctx, "Drawing", func(ctx context.Context, _ *sealeye.Task) error {
-			return cutter.Run(ctx, conn, j)
+		err := streams.Do(jobCtx, "Drawing", func(ctx context.Context, _ *sealeye.Task) error {
+			return advise(cutter.Run(ctx, conn, j, watch(streams)))
 		})
+
+		// After Ctrl+C, the CLI library exits without printing the error.
+		if err != nil && ctx.Err() != nil && !errors.Is(err, context.Canceled) {
+			fmt.Fprintf(streams.Err, "groundhog: %s\n", err)
+		}
+
+		return err
 	})
 	if err != nil || !streams.JSON() {
 		return nil, err
 	}
 
 	return &summary, nil
+}
+
+const (
+	cancelingMessage = "canceling: the cutter usually stops within a few seconds, but may go on drawing. To stop it,\n" +
+		"press Pause then Unload, or use its power button.\n" +
+		"Pressing Ctrl+C again quits groundhog at once, and may leave the cutter moving;\n" +
+		"if you do, unload and reload the mat before the next job."
+	pausedMessage = "the cutter is paused; resume it there to go on with the job"
+)
+
+// watch tells the user what happens during a job. Not even --quiet hides it: somebody has to know why the
+// cutter doesn't move, or still does.
+func watch(streams *sealeye.IO) cutter.Watch {
+	say := func(message string) func() {
+		return func() { fmt.Fprintln(streams.Err, message) }
+	}
+
+	return cutter.Watch{Paused: say(pausedMessage), Canceling: say(cancelingMessage)}
+}
+
+// jobContext returns the context for using the cutter, which SIGHUP cancels too, unless that is ignored, as
+// it is under nohup. Until stop is called, a broken pipe doesn't end groundhog either: whatever reads its
+// output may be gone when the cutter still has to be told to cancel.
+func jobContext(ctx context.Context) (context.Context, func()) {
+	pipes := make(chan os.Signal, 1) // nothing reads it: asking for the signal is enough
+	signal.Notify(pipes, syscall.SIGPIPE)
+
+	ctx, cancel := context.WithCancel(ctx)
+	if !signal.Ignored(syscall.SIGHUP) {
+		ctx, cancel = signal.NotifyContext(ctx, syscall.SIGHUP)
+	}
+
+	return ctx, func() {
+		cancel()
+		signal.Stop(pipes)
+	}
+}
+
+const (
+	lostAdvice = "The connection is gone, so groundhog can't stop the cutter: it may keep going for a minute or " +
+		"more. To stop it, press Pause then Unload, or use the power button."
+	reloadAdvice = "Make sure to unload and reload the mat before the next job."
+)
+
+// advise adds what to do next to the error of a job that ended without the finish sequence. After a cancel,
+// or if nothing was sent, there is nothing to do.
+func advise(err error) error {
+	switch {
+	case err == nil, errors.Is(err, cutter.ErrCanceled), errors.Is(err, context.Canceled):
+		return err
+	case errors.Is(err, cutter.ErrLostConnection):
+		err = fmt.Errorf("%w\n%s", err, lostAdvice)
+	}
+
+	return fmt.Errorf("%w\n%s", err, reloadAdvice)
 }
 
 // prepare does everything that has to come before the cutter moves. It sends only queries.

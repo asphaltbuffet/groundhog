@@ -34,8 +34,8 @@ anything moves.
 
 > [!IMPORTANT]
 > groundhog is in early development and has no release yet. It works with the Silhouette Cameo 4 Pro over USB,
-> with a pen and a 12x12 mat. It draws; it does not cut yet. A job that has started can't be canceled from
-> groundhog, so use the cutter's own buttons.
+> with a pen and a 12x12 mat. It draws; it does not cut yet. Ctrl+C cancels a running job, but it isn't
+> an emergency stop; use the cutter's power button for that.
 
 <details>
 <summary>How it treats your artwork</summary>
