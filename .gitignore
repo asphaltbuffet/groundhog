@@ -6,6 +6,7 @@ bin/
 dist/
 completions/
 manpages/
+THIRD_PARTY_NOTICES
 
 # local tool settings
 .serena/

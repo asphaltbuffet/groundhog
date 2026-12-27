@@ -5,6 +5,7 @@
 package job
 
 import (
+	"errors"
 	"fmt"
 	"math"
 )
@@ -66,7 +67,7 @@ type Job struct {
 }
 
 // New returns a job that draws or cuts the passes' shapes at the given placement. It is an error if any
-// movement would leave the mat's cutting area.
+// movement would leave the mat's cutting area, or if there is nothing to move along.
 func New(mat Mat, placement Placement, passes []Pass) (Job, error) {
 	job := Job{Mat: mat, Placement: placement}
 
@@ -78,6 +79,11 @@ func New(mat Mat, placement Placement, passes []Pass) (Job, error) {
 
 		pass.Shapes = shapes
 		job.Passes = append(job.Passes, pass)
+	}
+
+	// Without a point, the bounds would be infinite and fit any mat.
+	if lo, hi := job.bounds(); lo.X > hi.X {
+		return Job{}, errors.New("there is nothing to draw")
 	}
 
 	if err := job.checkFit(); err != nil {

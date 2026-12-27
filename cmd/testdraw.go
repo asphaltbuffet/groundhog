@@ -17,12 +17,26 @@ import (
 	"github.com/asphaltbuffet/groundhog/internal/job"
 )
 
-type testDrawInput struct {
+// penInput is what every command that draws takes.
+type penInput struct {
 	Preset    string
 	Overrides overrides
 	Offset    offsetFlag
 	Mat       string
 	Run       runOptions
+}
+
+// bind declares the flags. The help for --offset says what is moved.
+func (in *penInput) bind(b *sealeye.Binder, moved string) {
+	b.Flag(&in.Preset, "preset", "p", "the material preset to use", sealeye.NotEmpty()).
+		Placeholder("NAME").
+		Required()
+	in.Overrides.bind(b)
+	b.Flag(&in.Offset, "offset", "", "move "+moved+" this many millimeters across and down").
+		Placeholder("X,Y")
+	b.Flag(&in.Mat, "mat", "", "the mat, instead of the config's; only 12x12 for now", sealeye.NotEmpty()).
+		Placeholder("SIZE")
+	in.Run.bind(b)
 }
 
 // offsetFlag reads an offset such as 20,35.5: millimeters across and down.
@@ -84,7 +98,7 @@ func newTestCommand(runner jobRunner) sealeye.CommandOrGroup {
 }
 
 func newTestDrawCommand(runner jobRunner) sealeye.CommandOrGroup {
-	return &sealeye.Command[testDrawInput, *JobSummary]{
+	return &sealeye.Command[penInput, *JobSummary]{
 		Name:  "draw",
 		Short: "draw a small shape to check a pen and its settings",
 		Long: `draw a small shape to check a pen and its settings
@@ -101,57 +115,16 @@ moving. The cutter's own buttons still work.`,
 			"test draw --preset pen --dry-run",
 			"test draw --preset pen --force 12 --offset 20,35.5",
 		},
-		Input: func(b *sealeye.Binder, in *testDrawInput) {
-			b.Flag(&in.Preset, "preset", "p", "the material preset to use", sealeye.NotEmpty()).
-				Placeholder("NAME").
-				Required()
-			in.Overrides.bind(b)
-			b.Flag(&in.Offset, "offset", "", "move the test drawing this many millimeters across and down").
-				Placeholder("X,Y")
-			b.Flag(&in.Mat, "mat", "", "the mat, instead of the config's; only 12x12 for now", sealeye.NotEmpty()).
-				Placeholder("SIZE")
-			in.Run.bind(b)
-		},
-		Run: func(ctx context.Context, streams *sealeye.IO, in testDrawInput) (*JobSummary, error) {
-			testJob, err := newTestDrawing(streams, in)
+		Input: func(b *sealeye.Binder, in *penInput) { in.bind(b, "the test drawing") },
+		Run: func(ctx context.Context, streams *sealeye.IO, in penInput) (*JobSummary, error) {
+			testJob, err := newPenJob(streams, in, "a test drawing", job.SampleShapes())
 			if err != nil {
 				return nil, err
 			}
 
-			return runner.run(ctx, streams, testJob, in.Run)
+			return runner.run(ctx, streams, testJob, nil, in.Run)
 		},
 	}
-}
-
-// newTestDrawing builds the job from the user's preset, config and flags.
-func newTestDrawing(streams *sealeye.IO, in testDrawInput) (job.Job, error) {
-	settings, err := config.Load(streams.Files, streams.Getenv)
-	if err != nil {
-		return job.Job{}, err
-	}
-
-	preset, err := findPreset(streams.Files, settings, in.Preset)
-	if err != nil {
-		return job.Job{}, err
-	}
-
-	if preset.HasBlade() {
-		return job.Job{}, fmt.Errorf("the preset %q is for a blade; a test drawing needs one for a pen", preset.Name)
-	}
-
-	preset = in.Overrides.apply(preset)
-
-	mat, err := findMat(settings, in.Mat)
-	if err != nil {
-		return job.Job{}, err
-	}
-
-	pass := job.Pass{
-		Preset: preset.Name, Tool: job.Pen(), Force: preset.Force, Speed: preset.Speed, Repeat: preset.Repeat,
-		Shapes: job.SampleShapes(),
-	}
-
-	return job.New(mat, job.Placement{Offset: job.Point(in.Offset)}, []job.Pass{pass})
 }
 
 // findMat returns the mat with the given name, or the user's usual one if there is no name.
