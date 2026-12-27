@@ -1,0 +1,5 @@
+kind: Added
+body: '`draw` and `test draw` save an SVG picture of the job with `--picture`'
+time: 2026-12-27T12:00:00.000000000-05:00
+custom:
+    Issue: '#48'

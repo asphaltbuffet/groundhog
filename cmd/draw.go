@@ -4,8 +4,11 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/asphaltbuffet/sealeye"
@@ -37,6 +40,8 @@ images are left out.
 It checks the cutter, shows a summary of the job, and asks before anything moves. With --dry-run it only
 checks the job and shows the summary, which needs no cutter.
 
+` + pictureHelp + `
+
 ` + cancelHelp,
 		Examples: []string{
 			"draw card.svg --preset pen --dry-run",
@@ -47,6 +52,10 @@ checks the job and shows the summary, which needs no cutter.
 			in.bind(b, "the artwork")
 		},
 		Run: func(ctx context.Context, streams *sealeye.IO, in drawInput) (*JobSummary, error) {
+			if sameFile(streams.Files, in.File, in.Run.Picture) {
+				return nil, errors.New("--picture would replace the artwork; give it another file")
+			}
+
 			art, err := readArtwork(streams.Files, in.File)
 			if err != nil {
 				return nil, err
@@ -60,6 +69,18 @@ checks the job and shows the summary, which needs no cutter.
 			return runner.run(ctx, streams, drawJob, art.Warnings, in.Run)
 		},
 	}
+}
+
+// sameFile reports whether two paths lead to one file. Files that don't exist are only compared by name.
+func sameFile(files sealeye.Files, a, b string) bool {
+	if filepath.Clean(a) == filepath.Clean(b) {
+		return true
+	}
+
+	infoA, errA := files.Stat(a)
+	infoB, errB := files.Stat(b)
+
+	return errA == nil && errB == nil && os.SameFile(infoA, infoB)
 }
 
 // readArtwork reads a file, and refuses one that can't be reproduced.

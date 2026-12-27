@@ -36,6 +36,9 @@ func (in *penInput) bind(b *sealeye.Binder, moved string) {
 		Placeholder("X,Y")
 	b.Flag(&in.Mat, "mat", "", "the mat, instead of the config's; only 12x12 for now", sealeye.NotEmpty()).
 		Placeholder("SIZE")
+	b.Flag(&in.Run.Picture, "picture", "", "save an SVG picture of the job", sealeye.NotEmpty()).
+		Placeholder("FILE").
+		Files()
 	in.Run.bind(b)
 }
 
@@ -108,6 +111,8 @@ area, unless --offset moves them. The preset must be for a pen.
 
 It checks the cutter, shows a summary of the job, and asks before anything moves. With --dry-run it only
 checks the job and shows the summary, which needs no cutter.
+
+` + pictureHelp + `
 
 ` + cancelHelp,
 		Examples: []string{
