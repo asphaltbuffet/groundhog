@@ -142,6 +142,9 @@ func query(ctx context.Context, t Transport, steps []step) (Report, error) {
 type link struct {
 	transport Transport
 	exchanges *[]Exchange
+	paused    func() // called when a job's cutter is paused; may be nil
+	sent      *bool  // set once a job has sent anything; only jobs have it
+	canceling bool   // whether the cutter was told to cancel, so that it may report that it does
 }
 
 func (l link) record(e Exchange) {

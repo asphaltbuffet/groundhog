@@ -4,6 +4,7 @@ package cutter
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"time"
@@ -91,31 +92,101 @@ func finish() []command {
 
 func units(mm float64) int { return int(math.Round(mm * unitsPerMM)) }
 
+// cancelRequest makes the cutter finish its current line and forget the rest of what it was sent. It has no
+// end mark.
+const cancelRequest = "\x1b\x09"
+
+var (
+	// ErrCanceled means that the job was canceled, and that the tool is back where the job started.
+	ErrCanceled = errors.New("the job was canceled")
+
+	// ErrLostConnection means that the cutter could not be reached during a job.
+	ErrLostConnection = errors.New("lost the connection to the cutter")
+)
+
+// Watch is told what happens while a job runs. A function that is nil is not called.
+type Watch struct {
+	Paused    func() // somebody paused the cutter; called once for each pause
+	Canceling func() // the cancel request is about to be sent
+}
+
 // Run sends a job to a cutter that is ready, and returns once the cutter has finished it. The caller has
 // to check the cutter first. If anything fails, Run stops there: nothing is ever sent again.
-func Run(ctx context.Context, t Transport, j job.Job) error {
-	to := link{transport: t}
+//
+// Canceling ctx cancels the job. Run then returns ErrCanceled once the tool is back at its start, or the
+// context's own error if nothing was sent yet. After any other error, the tool may be anywhere.
+func Run(ctx context.Context, t Transport, j job.Job, w Watch) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 
-	if err := to.do(ctx, setup(j.Mat, j.Tool().Holder)); err != nil {
+	to := link{transport: t, paused: w.Paused, sent: new(bool)}
+
+	err := to.send(ctx, j)
+	if ctx.Err() == nil || !errors.Is(err, ctx.Err()) || !*to.sent {
+		return err
+	}
+
+	// The context is canceled, and this still has to be done.
+	return to.cancel(context.WithoutCancel(ctx), w.Canceling)
+}
+
+// send does the whole job.
+func (l link) send(ctx context.Context, j job.Job) error {
+	if err := l.do(ctx, setup(j.Mat, j.Tool().Holder)); err != nil {
 		return err
 	}
 
 	// Settings go once for each pass: with a blade, each change makes the cutter mark the mat's margin.
 	for _, pass := range j.Passes {
-		if err := to.do(ctx, settings(pass)); err != nil {
+		if err := l.do(ctx, settings(pass)); err != nil {
 			return err
 		}
 
 		for _, shape := range pass.Shapes {
 			for range pass.Repeat {
-				if err := to.do(ctx, stroke(shape)); err != nil {
+				if err := l.do(ctx, stroke(shape)); err != nil {
 					return err
 				}
 			}
 		}
 	}
 
-	return to.do(ctx, finish())
+	return l.do(ctx, finish())
+}
+
+// cancel ends a job early, and brings the tool back to its start.
+func (l link) cancel(ctx context.Context, canceling func()) error {
+	// This comes first, so that the user is warned even if sending takes long.
+	if canceling != nil {
+		canceling()
+	}
+
+	if err := l.write([]byte(cancelRequest)); err != nil {
+		return err
+	}
+
+	l.canceling = true
+
+	if err := l.waitUntilReady(ctx); err != nil {
+		return err
+	}
+
+	if err := l.do(ctx, finish()); err != nil {
+		return err
+	}
+
+	return ErrCanceled
+}
+
+func (l link) write(data []byte) error {
+	*l.sent = true // even if it fails, part of it may have arrived
+
+	if err := l.transport.Write(data, writeTimeout); err != nil {
+		return fmt.Errorf("%w: sending: %w", ErrLostConnection, err)
+	}
+
+	return nil
 }
 
 // do sends commands without waiting between them, then waits until the cutter has carried them out.
@@ -126,8 +197,8 @@ func (l link) do(ctx context.Context, commands []command) error {
 			return err
 		}
 
-		if err := l.transport.Write(piece, writeTimeout); err != nil {
-			return fmt.Errorf("sending the job: %w", err)
+		if err := l.write(piece); err != nil {
+			return err
 		}
 	}
 
@@ -155,18 +226,28 @@ func pieces(commands []command) [][]byte {
 
 // waitUntilReady waits for as long as the cutter is moving or paused, which has no limit.
 func (l link) waitUntilReady(ctx context.Context) error {
+	paused := false
+
 	for {
 		reply, err := l.ask(ctx, "status query", statusRequest, replyTimeout)
 		if err != nil {
-			return fmt.Errorf("waiting for the cutter: %w", err)
+			return fmt.Errorf("%w: waiting for the cutter: %w", ErrLostConnection, err)
 		}
 
-		switch status := decodeStatus(reply); status.Value {
-		case Ready:
+		status := decodeStatus(reply)
+
+		switch {
+		case status.Value == Ready:
 			return nil
-		case Busy, Paused:
+		case status.Value == Busy, status.Value == Canceling && l.canceling:
+		case status.Value == Paused:
+			if !paused && l.paused != nil {
+				l.paused()
+			}
 		default:
 			return fmt.Errorf("the cutter stopped during the job; its status is %s (raw %q)", status.Value, status.Raw)
 		}
+
+		paused = status.Value == Paused
 	}
 }
