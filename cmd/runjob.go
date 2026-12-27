@@ -32,6 +32,7 @@ type runOptions struct {
 	Yes            bool
 	IgnoreTool     bool
 	IgnoreFirmware bool
+	Picture        string // where to save a picture of the job; empty for none
 }
 
 func (o *runOptions) bind(b *sealeye.Binder) {
@@ -56,6 +57,13 @@ func (r jobRunner) run(
 ) (*JobSummary, error) {
 	summary := newJobSummary(j)
 	summary.Warnings = warnings
+
+	// Saved before the cutter is used, so that a file that can't be written stops the job.
+	if opts.Picture != "" {
+		if err := savePicture(streams.Files, opts.Picture, j); err != nil {
+			return nil, err
+		}
+	}
 
 	if opts.DryRun {
 		return &summary, nil
