@@ -100,7 +100,7 @@ func TestTestDrawPreset(t *testing.T) {
 		"none": {
 			nil,
 			"-p gel",
-			"there are no presets in /home/me/.config/groundhog/presets; 'groundhog presets --help' says how to add one",
+			"there are no presets in /home/me/.config/groundhog/presets; 'groundhog presets init' adds the starter presets",
 		},
 		"only broken ones": {
 			broken,

@@ -81,13 +81,12 @@ On NixOS, `groundhog udev-rule --nixos` prints a module instead. For shell compl
 
 ## Quickstart
 
-Make a preset for your pen. These values are an example; adjust them for your pen and material.
+Add the starter presets, and say which mat you use. The `pen` values are not confirmed on a cutter yet, so
+try them on scrap first.
 
 ```sh
-dir="${XDG_CONFIG_HOME:-$HOME/.config}/groundhog"
-mkdir -p "$dir/presets"
-printf 'tool = "pen"\nforce = 10\nspeed = 5\n' > "$dir/presets/pen.toml"
-printf 'mat = "12x12"\n' > "$dir/config.toml"
+groundhog presets init
+printf 'mat = "12x12"\n' > "${XDG_CONFIG_HOME:-$HOME/.config}/groundhog/config.toml"
 ```
 
 The last line replaces any `config.toml` that you already have. Then check a drawing without a cutter:
@@ -102,7 +101,7 @@ For a 100 x 60 mm page with a rounded rectangle and a circle, this prints:
 Pass 1        2 shapes, 367.4 mm of lines
   Preset      pen
   Tool        pen in holder 1
-  Force       10
+  Force       7
   Speed       5 cm/s
   Repeat      1
 Mat           12x12
@@ -136,7 +135,8 @@ groundhog draw card.svg --preset pen --yes --json
 ## Config
 
 groundhog's config folder is `$XDG_CONFIG_HOME/groundhog`, or `~/.config/groundhog` if that variable isn't set.
-groundhog reads these files and never writes them:
+groundhog never writes `config.toml`. It only adds to the
+presets when you run `groundhog presets init`, which never overwrites a file.
 
 | Path              | Holds                                |
 |-------------------|--------------------------------------|

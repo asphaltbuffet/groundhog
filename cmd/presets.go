@@ -41,7 +41,9 @@ type BrokenPreset struct {
 }
 
 func newPresetsCommand() sealeye.CommandOrGroup {
-	return &sealeye.Command[sealeye.None, PresetsResult]{
+	const list = "list"
+
+	return &sealeye.Group{
 		Name:  "presets",
 		Short: "list your material presets",
 		Long: `list your material presets
@@ -59,10 +61,20 @@ letters, digits and hyphens. It can set:
 
 The presets directory is presets in groundhog's config folder, unless presets_dir in the config.toml there
 names another one. The config folder is $XDG_CONFIG_HOME/groundhog, or ~/.config/groundhog if that variable
-isn't set. Files that can't be used are listed with the reason.`,
-		Examples: []string{"presets", "presets --json"},
-		Run: func(_ context.Context, streams *sealeye.IO, _ sealeye.None) (PresetsResult, error) {
-			return listPresets(streams)
+isn't set. Files that can't be used are listed with the reason.
+
+'presets init' adds the presets that come with groundhog.`,
+		Default: list,
+		Commands: sealeye.Commands{
+			&sealeye.Command[sealeye.None, PresetsResult]{
+				Name:     list,
+				Short:    "list your material presets",
+				Examples: []string{"presets", "presets --json"},
+				Run: func(_ context.Context, streams *sealeye.IO, _ sealeye.None) (PresetsResult, error) {
+					return listPresets(streams)
+				},
+			},
+			newPresetsInitCommand(),
 		},
 	}
 }
@@ -126,7 +138,7 @@ func findPreset(files config.Files, settings config.Config, name string) (config
 		)
 	default:
 		return config.Preset{}, fmt.Errorf(
-			"there are no presets in %s; 'groundhog presets --help' says how to add one",
+			"there are no presets in %s; 'groundhog presets init' adds the starter presets",
 			printable(settings.PresetsDir),
 		)
 	}
