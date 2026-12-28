@@ -1,0 +1,13 @@
+# A gel or fiber pen on plain paper.
+#
+# NOT CONFIRMED YET: these values have not been tried on a cutter. They are a
+# place to start, so check them with a test drawing on scrap:
+#
+#   groundhog test draw --preset pen
+#
+# If the line is faint or broken, raise force a little at a time.
+
+tool = "pen"
+force = 7 # 1 to 33, the cutter's own number
+speed = 5 # cm/s, 1 to 30
+description = "Pen on paper (not confirmed yet)"
