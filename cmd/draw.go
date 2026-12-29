@@ -21,7 +21,8 @@ import (
 type drawInput struct {
 	penInput
 
-	File string
+	File   string
+	NoJoin bool
 }
 
 func newDrawCommand(runner jobRunner) sealeye.CommandOrGroup {
@@ -33,6 +34,10 @@ func newDrawCommand(runner jobRunner) sealeye.CommandOrGroup {
 This draws the outline of every visible shape, whether it is stroked, filled or both, at its real size and
 where it is on the page. The page's top-left corner is that of the cutting area, unless --offset moves the
 artwork. The preset must be for a pen.
+
+Open lines whose ends meet within 0.05 mm are drawn as one if they have the same color and layer, unless
+three or more ends meet there, or --no-join turns this off. Identical shapes, even if drawn the other way
+round, are drawn once. Shapes inside a closed one are drawn before it; otherwise the file's order is kept.
 
 Text, clipping, masks and filters can't be drawn, so a file that has any is refused, with a fix for each. Embedded
 images are left out.
@@ -54,6 +59,7 @@ is left out, and its problems.
 		Input: func(b *sealeye.Binder, in *drawInput) {
 			b.Form(sealeye.Arg(&in.File, "file", sealeye.NotEmpty()).Help("the SVG to draw").Files())
 			in.bind(b, "the artwork", false)
+			b.Flag(&in.NoJoin, "no-join", "", "don't join open lines that meet")
 		},
 		Validate: func(in *drawInput) error { return in.checkPreset() },
 		Run: func(ctx context.Context, streams *sealeye.IO, in drawInput) (textResult, error) {
@@ -74,7 +80,7 @@ is left out, and its problems.
 				return nil, err
 			}
 
-			drawJob, err := newPenJob(streams, in.penInput, "draw", art.Outlines())
+			drawJob, err := newPenJob(streams, in.penInput, "draw", tidy(art, in.NoJoin))
 			if err != nil {
 				return nil, err
 			}
@@ -87,6 +93,13 @@ is left out, and its problems.
 			return summary, err
 		},
 	}
+}
+
+// tidy returns a pass with the artwork's shapes, joined, without duplicates and in order.
+func tidy(art artwork.Artwork, noJoin bool) job.Pass {
+	shapes, cleanup := job.Tidy(art.Painted(), noJoin)
+
+	return job.Pass{Shapes: shapes, Cleanup: cleanup}
 }
 
 // textResult is a result of draw: a job's summary, or without a preset what the artwork holds.
@@ -104,9 +117,9 @@ func (in *drawInput) checkPreset() error {
 
 	o := in.Overrides
 	if o.Force != nil || o.Speed != nil || o.Repeat != nil || in.Offset.given || in.Mat != "" ||
-		in.Run.Picture != "" {
+		in.Run.Picture != "" || in.NoJoin {
 		return errors.New("without --preset there is no job, so only the file is listed; " +
-			"--force, --speed, --repeat, --offset, --mat and --picture need one")
+			"--force, --speed, --repeat, --offset, --mat, --picture and --no-join need one")
 	}
 
 	return nil
@@ -155,9 +168,9 @@ func checkArtwork(art artwork.Artwork, path string) error {
 	return fmt.Errorf("%s can't be drawn:\n  %s", printable(path), strings.Join(art.Problems, "\n  "))
 }
 
-// newPenJob builds a job that draws the shapes, from the user's preset, config and flags. The purpose is
-// named if the preset is for a blade.
-func newPenJob(streams *sealeye.IO, in penInput, purpose string, shapes []job.Shape) (job.Job, error) {
+// newPenJob builds a job of one pass that draws the given shapes, with the settings of the user's preset,
+// config and flags. The purpose is named if the preset is for a blade.
+func newPenJob(streams *sealeye.IO, in penInput, purpose string, pass job.Pass) (job.Job, error) {
 	settings, err := config.Load(streams.Files, streams.Getenv)
 	if err != nil {
 		return job.Job{}, err
@@ -179,10 +192,8 @@ func newPenJob(streams *sealeye.IO, in penInput, purpose string, shapes []job.Sh
 		return job.Job{}, err
 	}
 
-	pass := job.Pass{
-		Preset: preset.Name, Tool: job.Pen(), Force: preset.Force, Speed: preset.Speed, Repeat: preset.Repeat,
-		Shapes: shapes,
-	}
+	pass.Preset, pass.Tool = preset.Name, job.Pen()
+	pass.Force, pass.Speed, pass.Repeat = preset.Force, preset.Speed, preset.Repeat
 
 	return job.New(mat, job.Placement{Offset: in.Offset.at}, []job.Pass{pass})
 }

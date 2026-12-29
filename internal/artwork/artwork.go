@@ -4,7 +4,11 @@
 // input or output. Lengths are in millimeters.
 package artwork
 
-import "github.com/asphaltbuffet/groundhog/internal/job"
+import (
+	"slices"
+
+	"github.com/asphaltbuffet/groundhog/internal/job"
+)
 
 // Artwork is what a file holds that a tool can follow, and what is wrong with the rest of it.
 type Artwork struct {
@@ -52,6 +56,31 @@ func (a Artwork) Outlines() []job.Shape {
 	}
 
 	return outlines
+}
+
+// Painted returns the shapes for a job to tidy. A shape's layer is its innermost Inkscape layer, or
+// without one the innermost group that has a name.
+func (a Artwork) Painted() []job.PaintedShape {
+	painted := make([]job.PaintedShape, 0, len(a.Shapes))
+	for _, shape := range a.Shapes {
+		painted = append(painted, job.PaintedShape{Shape: shape.Outline, Color: shape.Color, Layer: shape.layer()})
+	}
+
+	return painted
+}
+
+func (s Shape) layer() *Layer {
+	for _, layer := range slices.Backward(s.Layers) {
+		if layer.Inkscape {
+			return layer
+		}
+	}
+
+	if len(s.Layers) == 0 {
+		return nil
+	}
+
+	return s.Layers[len(s.Layers)-1]
 }
 
 // Extent returns the width and height of what the shapes cover together.

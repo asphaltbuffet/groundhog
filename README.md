@@ -115,6 +115,10 @@ the last job didn't finish cleanly, or if you aren't sure.
 Without `--preset`, `groundhog draw card.svg --dry-run` lists the file's size, colors, layers and problems
 instead.
 
+Before drawing, groundhog joins open lines whose ends meet, if they have the same color and layer, so that the
+pen doesn't lift at every corner; `--no-join` turns this off. It draws identical shapes once, and draws what
+is inside a shape before the shape itself.
+
 To see where it lands on the mat, add `--picture card-on-mat.svg` to the command with `--preset`. This saves
 an SVG at real size, with or without `--dry-run`.
 
