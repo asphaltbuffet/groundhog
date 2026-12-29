@@ -14,8 +14,6 @@ import (
 	"github.com/xo/okage/roxmltree"
 	"github.com/xo/okage/svg"
 	"golang.org/x/image/font/gofont/goregular"
-
-	"github.com/asphaltbuffet/groundhog/internal/job"
 )
 
 const (
@@ -50,16 +48,20 @@ func ReadSVG(data []byte) (Artwork, error) {
 		return Artwork{}, fmt.Errorf("reading the SVG: %w", err)
 	}
 
-	r := reader{mmPerPixel: mmPerInch / dpi}
+	r := reader{mmPerPixel: mmPerInch / dpi, named: layers(doc.RootElement())}
 	r.group(tree.Root())
 	r.unread(doc.RootElement(), false)
 
-	art := Artwork{Shapes: r.shapes, Problems: r.problems()}
-
 	size := tree.Size()
-	art.Warnings = append(art.Warnings, page.warnings(
-		float64(size.Width())*r.mmPerPixel, float64(size.Height())*r.mmPerPixel,
-	)...)
+	art := Artwork{
+		Shapes:    r.shapes,
+		Width:     round(float64(size.Width()) * r.mmPerPixel),
+		Height:    round(float64(size.Height()) * r.mmPerPixel),
+		Hidden:    r.hidden,
+		Unpainted: r.unpainted,
+		Problems:  r.problems(),
+	}
+	art.Warnings = append(art.Warnings, page.warnings(art.Width, art.Height)...)
 
 	if r.images > 0 {
 		art.Warnings = append(art.Warnings, fmt.Sprintf(
@@ -82,10 +84,19 @@ func parseXML(data []byte) (*roxmltree.Document, error) {
 		return nil, errors.New("reading the SVG: it isn't UTF-8 text")
 	}
 
+	doc, err := parseText(string(data))
+	if err != nil {
+		return nil, err
+	}
+
+	return nameLayers(doc, string(data))
+}
+
+func parseText(text string) (*roxmltree.Document, error) {
 	options := roxmltree.DefaultParsingOptions()
 	options.AllowDTD = true // some programs write one
 
-	doc, err := roxmltree.ParseWithOptions(string(data), options)
+	doc, err := roxmltree.ParseWithOptions(text, options)
 	if err != nil {
 		return nil, fmt.Errorf("reading the SVG: %w", err)
 	}
@@ -101,8 +112,6 @@ type page struct {
 }
 
 func readPage(root roxmltree.Node) page {
-	const inkscapeSpace = "http://www.inkscape.org/namespaces/inkscape"
-
 	var (
 		p             page
 		width, height bool
@@ -227,7 +236,10 @@ func (anyFont) Load(svg.FontKey) (svg.FontData, bool) { return svg.NewFontData(g
 // reader collects what is in a tree.
 type reader struct {
 	mmPerPixel          float64
-	shapes              []job.Shape
+	named               map[string]*Layer // the groups that have a name, by id
+	open                []*Layer          // those that are being read
+	shapes              []Shape
+	hidden, unpainted   int
 	texts, clips, masks []string // the ids of what can't be reproduced, "" without one
 	filters             []string // likewise
 	transforms          []string // likewise, of what CSS moves
@@ -240,9 +252,7 @@ func (r *reader) group(g *svg.Group) {
 		case *svg.Group:
 			r.childGroup(node)
 		case *svg.Path:
-			if node.IsVisible() {
-				r.path(node)
-			}
+			r.path(node)
 		case *svg.Text:
 			if isShown(node) {
 				r.texts = append(r.texts, node.ID())
@@ -262,7 +272,14 @@ func (r *reader) childGroup(g *svg.Group) {
 	}
 
 	before := len(r.shapes)
-	r.group(g)
+
+	if layer, ok := r.named[g.ID()]; ok {
+		r.open = append(r.open, layer)
+		r.group(g)
+		r.open = r.open[:len(r.open)-1]
+	} else {
+		r.group(g)
+	}
 
 	added := r.shapes[before:]
 	if len(added) == 0 {
@@ -339,7 +356,7 @@ func describe(ids []string) string {
 	var named []string
 
 	for _, id := range ids {
-		if id != "" {
+		if id != "" && !strings.HasPrefix(id, givenID) {
 			named = append(named, strconv.Quote(id))
 		}
 	}

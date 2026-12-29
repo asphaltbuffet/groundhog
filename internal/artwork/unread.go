@@ -4,6 +4,7 @@ package artwork
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/xo/okage/roxmltree"
@@ -13,7 +14,10 @@ import (
 // looked for in the XML instead. It only knows what hides an element from its own attributes, so such a
 // thing that a style sheet hides is still reported.
 
-const visible = "visible"
+const (
+	visible   = "visible"
+	styleName = "style" // the element, and the attribute
+)
 
 var (
 	// commentRule matches a CSS comment. One that isn't closed runs to the end.
@@ -22,10 +26,7 @@ var (
 	transformRule = regexp.MustCompile(`(?:^|[;{}\s])(?:transform|translate|rotate|scale)\s*:\s*([^;}]*)`)
 	// shapeClipRule is CSS that clips to something other than a clipPath, which the library ignores.
 	shapeClipRule  = regexp.MustCompile(`(?:^|[;{}\s])clip-path\s*:\s*([^;}]*)`)
-	hiddenRule     = regexp.MustCompile(`(?:^|;)\s*display\s*:\s*none`)
 	visibilityRule = regexp.MustCompile(`(?:^|;)\s*visibility\s*:\s*([a-z]+)`)
-	// An opacity of zero hides an element and everything in it.
-	transparentRule = regexp.MustCompile(`(?:^|;)\s*opacity\s*:\s*0\s*(?:;|$)`)
 )
 
 // unread looks through an element for what the library would get wrong.
@@ -34,21 +35,21 @@ func (r *reader) unread(node roxmltree.Node, hidden bool) {
 		return
 	}
 
-	attributes := map[string]string{}
-
-	for a := range node.Attributes() {
-		if _, namespaced := a.Namespace(); !namespaced {
-			attributes[a.Name()] = a.Value()
-		}
-	}
-
-	style := attributes["style"]
+	attributes := plainAttributes(node)
+	style := attributes[styleName]
 	// The library ignores what asks for an extension, as some programs do for their own data.
 	_, extension := attributes["requiredExtensions"]
 	_, feature := attributes["requiredFeatures"]
 
-	if attributes["display"] == "none" || hiddenRule.MatchString(style) || extension || feature ||
-		attributes["opacity"] == "0" || transparentRule.MatchString(style) {
+	// What asks for an extension isn't part of the artwork, so it isn't counted as hidden.
+	if extension || feature {
+		return
+	}
+
+	if isLeftOut(attributes) {
+		// The library leaves these out, so they can only be counted here.
+		r.hidden += countShapes(node)
+
 		return
 	}
 
@@ -66,17 +67,18 @@ func (r *reader) unread(node roxmltree.Node, hidden bool) {
 	}
 
 	name := node.TagName().Name()
-	switch name {
-	// What is only defined here is drawn where it is used, if it is.
-	case "defs", "clipPath", "mask", "marker", "pattern":
+	if isDefinition(name) {
 		return
+	}
+
+	switch name {
 	case "flowRoot", "foreignObject":
 		if hasContent(node, name) && (!hidden || showsAgain(node)) {
 			r.texts = append(r.texts, attributes["id"])
 		}
 
 		return
-	case "style":
+	case styleName:
 		for child := range node.Children() {
 			if sheet, ok := child.Text(); ok {
 				r.css(sheet, attributes["id"])
@@ -151,4 +153,76 @@ func showsAgain(node roxmltree.Node) bool {
 	}
 
 	return false
+}
+
+// plainAttributes returns the attributes of an element that have no namespace.
+func plainAttributes(node roxmltree.Node) map[string]string {
+	attributes := map[string]string{}
+
+	for a := range node.Attributes() {
+		if _, namespaced := a.Namespace(); !namespaced {
+			attributes[a.Name()] = a.Value()
+		}
+	}
+
+	return attributes
+}
+
+// isLeftOut reports whether an element's own attributes hide it and everything in it.
+func isLeftOut(attributes map[string]string) bool {
+	opacity, err := strconv.ParseFloat(strings.TrimSuffix(property(attributes, "opacity"), "%"), 64)
+
+	// Below 0 is read as 0.
+	return property(attributes, "display") == "none" || (err == nil && opacity <= 0)
+}
+
+// property returns what an element's own attributes give a property: the last declaration in its style,
+// or else the attribute.
+func property(attributes map[string]string, name string) string {
+	value := attributes[name]
+
+	style := commentRule.ReplaceAllString(attributes[styleName], " ")
+	for declaration := range strings.SplitSeq(style, ";") {
+		if key, v, ok := strings.Cut(declaration, ":"); ok && strings.TrimSpace(key) == name {
+			value = strings.TrimSpace(v)
+		}
+	}
+
+	return value
+}
+
+// isDefinition reports whether what is in an element is only drawn where it is used, if it is.
+func isDefinition(name string) bool {
+	switch name {
+	case "defs", "clipPath", "mask", "marker", "pattern":
+		return true
+	default:
+		return false
+	}
+}
+
+// countShapes returns how many shape elements an element is or holds, without those that are only defined
+// there. A clone counts as one, whatever it is a clone of.
+func countShapes(node roxmltree.Node) int {
+	if !node.IsElement() {
+		return 0
+	}
+
+	name := node.TagName().Name()
+	// A symbol is like a definition here, but what is in one still has to be looked through for problems.
+	if isDefinition(name) || name == "symbol" {
+		return 0
+	}
+
+	switch name {
+	case "rect", "circle", "ellipse", "line", "polyline", "polygon", "path", "use":
+		return 1
+	}
+
+	count := 0
+	for child := range node.Children() {
+		count += countShapes(child)
+	}
+
+	return count
 }

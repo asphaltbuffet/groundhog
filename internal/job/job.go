@@ -120,15 +120,24 @@ func (j Job) checkFit() error {
 
 // bounds returns the top-left and bottom-right corners of everything in the job.
 func (j Job) bounds() (Point, Point) {
+	var shapes []Shape
+	for _, pass := range j.Passes {
+		shapes = append(shapes, pass.Shapes...)
+	}
+
+	return Bounds(shapes)
+}
+
+// Bounds returns the top-left and bottom-right corners of the shapes together. Without a point, the first
+// is infinitely far beyond the second.
+func Bounds(shapes []Shape) (Point, Point) {
 	lo := Point{X: math.Inf(1), Y: math.Inf(1)}
 	hi := Point{X: math.Inf(-1), Y: math.Inf(-1)}
 
-	for _, pass := range j.Passes {
-		for _, shape := range pass.Shapes {
-			for _, p := range shape {
-				lo = Point{X: min(lo.X, p.X), Y: min(lo.Y, p.Y)}
-				hi = Point{X: max(hi.X, p.X), Y: max(hi.Y, p.Y)}
-			}
+	for _, shape := range shapes {
+		for _, p := range shape {
+			lo = Point{X: min(lo.X, p.X), Y: min(lo.Y, p.Y)}
+			hi = Point{X: max(hi.X, p.X), Y: max(hi.Y, p.Y)}
 		}
 	}
 

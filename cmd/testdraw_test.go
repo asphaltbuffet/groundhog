@@ -64,6 +64,7 @@ func TestTestDrawJSON(t *testing.T) {
 		"mat": "12x12",
 		"offset_mm": {"across": 0, "down": 0},
 		"size_mm": {"width": 10, "height": 10},
+		"skipped": {"hidden": 0, "unpainted": 0},
 		"starting_position": "The job starts from the cutter's current origin, which groundhog can't check. Unload and reload the mat if the last job didn't finish cleanly, or if you aren't sure.",
 		"warnings": []
 	}`, got.Stdout)

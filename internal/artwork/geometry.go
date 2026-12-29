@@ -3,6 +3,7 @@
 package artwork
 
 import (
+	"fmt"
 	"math"
 	"slices"
 
@@ -56,15 +57,41 @@ func (r *reader) toPage(transforms ...svg.Transform) affine {
 	return m.then(scaling(r.mmPerPixel))
 }
 
-// path adds a path's outlines.
+// path adds a path's outlines, or counts it as left out.
 func (r *reader) path(p *svg.Path) {
-	_, filled := p.Fill()
+	fill, filled := p.Fill()
+	stroke, stroked := p.Stroke()
+
+	var paint svg.Paint
+
+	switch {
+	case stroked:
+		paint = stroke.Paint()
+	case filled:
+		paint = fill.Paint()
+	default:
+		r.unpainted++
+
+		return
+	}
+
+	if !p.IsVisible() {
+		r.hidden++
+
+		return
+	}
+
+	var color string
+	if c, plain := paint.(svg.Color); plain {
+		color = fmt.Sprintf("#%02x%02x%02x", c.Red, c.Green, c.Blue)
+	}
+
 	for _, shape := range outlines(p.Data(), r.toPage(p.AbsTransform()), filled) {
 		for i, point := range shape {
 			shape[i] = job.Point{X: round(point.X), Y: round(point.Y)}
 		}
 
-		r.shapes = append(r.shapes, shape)
+		r.shapes = append(r.shapes, Shape{Outline: shape, Color: color, Layers: slices.Clone(r.open)})
 	}
 }
 
@@ -177,7 +204,7 @@ func distance(p, a, b job.Point) float64 {
 // keepsAll reports whether a clip cuts nothing off the shapes of a group. The library clips what is in an
 // svg or a symbol to its size, and some programs clip everything to the page, so such a clip is no reason
 // to refuse a file. Only a rectangle whose sides are level or upright is recognized.
-func (r *reader) keepsAll(clip *svg.ClipPath, g *svg.Group, shapes []job.Shape) bool {
+func (r *reader) keepsAll(clip *svg.ClipPath, g *svg.Group, shapes []Shape) bool {
 	if _, ok := clip.ClipPath(); ok {
 		return false
 	}
@@ -219,8 +246,8 @@ func (r *reader) keepsAll(clip *svg.ClipPath, g *svg.Group, shapes []job.Shape) 
 		return p.X >= lo.X-slack && p.X <= hi.X+slack && p.Y >= lo.Y-slack && p.Y <= hi.Y+slack
 	}
 
-	return !slices.ContainsFunc(shapes, func(shape job.Shape) bool {
-		return slices.ContainsFunc(shape, func(p job.Point) bool { return !inside(p) })
+	return !slices.ContainsFunc(shapes, func(shape Shape) bool {
+		return slices.ContainsFunc(shape.Outline, func(p job.Point) bool { return !inside(p) })
 	})
 }
 
