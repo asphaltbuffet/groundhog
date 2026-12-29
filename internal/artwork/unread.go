@@ -34,21 +34,21 @@ func (r *reader) unread(node roxmltree.Node, hidden bool) {
 		return
 	}
 
-	attributes := map[string]string{}
-
-	for a := range node.Attributes() {
-		if _, namespaced := a.Namespace(); !namespaced {
-			attributes[a.Name()] = a.Value()
-		}
-	}
-
+	attributes := plainAttributes(node)
 	style := attributes["style"]
 	// The library ignores what asks for an extension, as some programs do for their own data.
 	_, extension := attributes["requiredExtensions"]
 	_, feature := attributes["requiredFeatures"]
 
-	if attributes["display"] == "none" || hiddenRule.MatchString(style) || extension || feature ||
-		attributes["opacity"] == "0" || transparentRule.MatchString(style) {
+	// What asks for an extension isn't part of the artwork, so it isn't counted as hidden.
+	if extension || feature {
+		return
+	}
+
+	if isLeftOut(attributes) {
+		// The library leaves these out, so they can only be counted here.
+		r.hidden += countShapes(node)
+
 		return
 	}
 
@@ -66,10 +66,11 @@ func (r *reader) unread(node roxmltree.Node, hidden bool) {
 	}
 
 	name := node.TagName().Name()
-	switch name {
-	// What is only defined here is drawn where it is used, if it is.
-	case "defs", "clipPath", "mask", "marker", "pattern":
+	if isDefinition(name) {
 		return
+	}
+
+	switch name {
 	case "flowRoot", "foreignObject":
 		if hasContent(node, name) && (!hidden || showsAgain(node)) {
 			r.texts = append(r.texts, attributes["id"])
@@ -151,4 +152,60 @@ func showsAgain(node roxmltree.Node) bool {
 	}
 
 	return false
+}
+
+// plainAttributes returns the attributes of an element that have no namespace.
+func plainAttributes(node roxmltree.Node) map[string]string {
+	attributes := map[string]string{}
+
+	for a := range node.Attributes() {
+		if _, namespaced := a.Namespace(); !namespaced {
+			attributes[a.Name()] = a.Value()
+		}
+	}
+
+	return attributes
+}
+
+// isLeftOut reports whether an element's own attributes hide it and everything in it.
+func isLeftOut(attributes map[string]string) bool {
+	style := attributes["style"]
+
+	return attributes["display"] == "none" || hiddenRule.MatchString(style) ||
+		attributes["opacity"] == "0" || transparentRule.MatchString(style)
+}
+
+// isDefinition reports whether what is in an element is only drawn where it is used, if it is.
+func isDefinition(name string) bool {
+	switch name {
+	case "defs", "clipPath", "mask", "marker", "pattern":
+		return true
+	default:
+		return false
+	}
+}
+
+// countShapes returns how many shape elements an element is or holds, without those that are only defined
+// there. A clone counts as one, whatever it is a clone of.
+func countShapes(node roxmltree.Node) int {
+	if !node.IsElement() {
+		return 0
+	}
+
+	name := node.TagName().Name()
+	if isDefinition(name) {
+		return 0
+	}
+
+	switch name {
+	case "rect", "circle", "ellipse", "line", "polyline", "polygon", "path", "use":
+		return 1
+	}
+
+	count := 0
+	for child := range node.Children() {
+		count += countShapes(child)
+	}
+
+	return count
 }

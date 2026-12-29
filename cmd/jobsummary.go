@@ -23,6 +23,7 @@ type JobSummary struct {
 	Mat              string           `json:"mat"`
 	Offset           Offset           `json:"offset_mm"`
 	Size             Size             `json:"size_mm"`
+	Skipped          Skipped          `json:"skipped"`           // what of the artwork is left out
 	Tools            []Tool           `json:"tools,omitempty"`   // what the holders have; not known in a dry run
 	StartingPosition string           `json:"starting_position"` // what the user must know about it
 	Warnings         sealeye.Warnings `json:"warnings"`
@@ -38,6 +39,26 @@ type PassSummary struct {
 	Repeat int     `json:"repeat"`
 	Shapes int     `json:"shapes"`
 	Length float64 `json:"length_mm"` // of all shapes together, each counted once
+}
+
+// Skipped counts what of the artwork no job uses.
+type Skipped struct {
+	Hidden    int `json:"hidden"`
+	Unpainted int `json:"unpainted"` // neither stroked nor filled
+}
+
+func (s Skipped) text() string {
+	var parts []string
+
+	if s.Hidden > 0 {
+		parts = append(parts, fmt.Sprintf("%d hidden", s.Hidden))
+	}
+
+	if s.Unpainted > 0 {
+		parts = append(parts, fmt.Sprintf("%d with neither stroke nor fill", s.Unpainted))
+	}
+
+	return strings.Join(parts, ", ")
 }
 
 // Offset is how far a job is moved from the top-left corner of the cutting area.
@@ -103,6 +124,10 @@ func (s JobSummary) WriteText(w io.Writer) error {
 	line("Mat", "%s", s.Mat)
 	line("Offset", "%s mm across, %s mm down", decimal(s.Offset.Across), decimal(s.Offset.Down))
 	line("Size", "%s x %s mm", decimal(s.Size.Width), decimal(s.Size.Height))
+
+	if skipped := s.Skipped.text(); skipped != "" {
+		line("Skipped", "%s", skipped)
+	}
 
 	for _, tool := range s.Tools {
 		line(fmt.Sprintf("Tool %d", tool.Holder), "%s", tool.text())

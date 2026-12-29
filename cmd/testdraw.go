@@ -13,6 +13,7 @@ import (
 
 	"github.com/asphaltbuffet/sealeye"
 
+	"github.com/asphaltbuffet/groundhog/internal/artwork"
 	"github.com/asphaltbuffet/groundhog/internal/config"
 	"github.com/asphaltbuffet/groundhog/internal/job"
 )
@@ -27,10 +28,13 @@ type penInput struct {
 }
 
 // bind declares the flags. The help for --offset says what is moved.
-func (in *penInput) bind(b *sealeye.Binder, moved string) {
-	b.Flag(&in.Preset, "preset", "p", "the material preset to use", sealeye.NotEmpty()).
-		Placeholder("NAME").
-		Required()
+func (in *penInput) bind(b *sealeye.Binder, moved string, presetRequired bool) {
+	preset := b.Flag(&in.Preset, "preset", "p", "the material preset to use", sealeye.NotEmpty()).
+		Placeholder("NAME")
+	if presetRequired {
+		preset.Required()
+	}
+
 	in.Overrides.bind(b)
 	b.Flag(&in.Offset, "offset", "", "move "+moved+" this many millimeters across and down").
 		Placeholder("X,Y")
@@ -119,14 +123,14 @@ checks the job and shows the summary, which needs no cutter.
 			"test draw --preset pen --dry-run",
 			"test draw --preset pen --force 12 --offset 20,35.5",
 		},
-		Input: func(b *sealeye.Binder, in *penInput) { in.bind(b, "the test drawing") },
+		Input: func(b *sealeye.Binder, in *penInput) { in.bind(b, "the test drawing", true) },
 		Run: func(ctx context.Context, streams *sealeye.IO, in penInput) (*JobSummary, error) {
 			testJob, err := newPenJob(streams, in, "a test drawing", job.SampleShapes())
 			if err != nil {
 				return nil, err
 			}
 
-			return runner.run(ctx, streams, testJob, nil, in.Run)
+			return runner.run(ctx, streams, testJob, artwork.Artwork{}, in.Run)
 		},
 	}
 }

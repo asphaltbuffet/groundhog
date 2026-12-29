@@ -25,7 +25,7 @@ type drawInput struct {
 }
 
 func newDrawCommand(runner jobRunner) sealeye.CommandOrGroup {
-	return &sealeye.Command[drawInput, *JobSummary]{
+	return &sealeye.Command[drawInput, textResult]{
 		Name:  "draw",
 		Short: "draw the shapes of an SVG with a pen",
 		Long: `draw the shapes of an SVG with a pen
@@ -40,35 +40,76 @@ images are left out.
 It checks the cutter, shows a summary of the job, and asks before anything moves. With --dry-run it only
 checks the job and shows the summary, which needs no cutter.
 
+With --dry-run and no --preset, it lists what the file holds instead: its size, colors and layers, how much
+is left out, and its problems.
+
 ` + pictureHelp + `
 
 ` + cancelHelp,
 		Examples: []string{
+			"draw card.svg --dry-run",
 			"draw card.svg --preset pen --dry-run",
 			"draw card.svg --preset pen --offset 20,35.5",
 		},
 		Input: func(b *sealeye.Binder, in *drawInput) {
 			b.Form(sealeye.Arg(&in.File, "file", sealeye.NotEmpty()).Help("the SVG to draw").Files())
-			in.bind(b, "the artwork")
+			in.bind(b, "the artwork", false)
 		},
-		Run: func(ctx context.Context, streams *sealeye.IO, in drawInput) (*JobSummary, error) {
+		Validate: func(in *drawInput) error { return in.checkPreset() },
+		Run: func(ctx context.Context, streams *sealeye.IO, in drawInput) (textResult, error) {
 			if sameFile(streams.Files, in.File, in.Run.Picture) {
 				return nil, errors.New("--picture would replace the artwork; give it another file")
 			}
 
-			art, err := readArtwork(streams.Files, in.File)
+			art, err := loadArtwork(streams.Files, in.File)
 			if err != nil {
 				return nil, err
 			}
 
-			drawJob, err := newPenJob(streams, in.penInput, "draw", art.Shapes)
+			if in.Preset == "" {
+				return newArtworkList(art), nil
+			}
+
+			if err = checkArtwork(art, in.File); err != nil {
+				return nil, err
+			}
+
+			drawJob, err := newPenJob(streams, in.penInput, "draw", art.Outlines())
 			if err != nil {
 				return nil, err
 			}
 
-			return runner.run(ctx, streams, drawJob, art.Warnings, in.Run)
+			summary, err := runner.run(ctx, streams, drawJob, art, in.Run)
+			if summary == nil {
+				return nil, err // a nil *JobSummary would not be a nil result
+			}
+
+			return summary, err
 		},
 	}
+}
+
+// textResult is a result of draw: a job's summary, or without a preset what the artwork holds.
+type textResult interface{ WriteText(w io.Writer) error }
+
+// checkPreset refuses what needs a preset without one. Only a dry run can do without.
+func (in *drawInput) checkPreset() error {
+	if in.Preset != "" {
+		return nil
+	}
+
+	if !in.Run.DryRun {
+		return errors.New("--preset is required, except with --dry-run")
+	}
+
+	o := in.Overrides
+	if o.Force != nil || o.Speed != nil || o.Repeat != nil || in.Offset != (offsetFlag{}) || in.Mat != "" ||
+		in.Run.Picture != "" {
+		return errors.New("without --preset there is no job, so only the file is listed; " +
+			"--force, --speed, --repeat, --offset, --mat and --picture need one")
+	}
+
+	return nil
 }
 
 // sameFile reports whether two paths lead to one file. Files that don't exist are only compared by name.
@@ -83,8 +124,8 @@ func sameFile(files sealeye.Files, a, b string) bool {
 	return errA == nil && errB == nil && os.SameFile(infoA, infoB)
 }
 
-// readArtwork reads a file, and refuses one that can't be reproduced.
-func readArtwork(files sealeye.Files, path string) (artwork.Artwork, error) {
+// loadArtwork reads a file, whether or not it can be reproduced.
+func loadArtwork(files sealeye.Files, path string) (artwork.Artwork, error) {
 	file, err := files.Open(path)
 	if err != nil {
 		return artwork.Artwork{}, fmt.Errorf("reading the artwork: %w", err)
@@ -101,14 +142,17 @@ func readArtwork(files sealeye.Files, path string) (artwork.Artwork, error) {
 		return artwork.Artwork{}, fmt.Errorf("%s: %w", printable(path), err)
 	}
 
-	if len(art.Problems) > 0 {
-		// The ids in them come from the file, and are quoted there.
-		return artwork.Artwork{}, fmt.Errorf(
-			"%s can't be drawn:\n  %s", printable(path), strings.Join(art.Problems, "\n  "),
-		)
+	return art, nil
+}
+
+// checkArtwork refuses artwork that can't be reproduced.
+func checkArtwork(art artwork.Artwork, path string) error {
+	if len(art.Problems) == 0 {
+		return nil
 	}
 
-	return art, nil
+	// The ids in them come from the file, and are quoted there.
+	return fmt.Errorf("%s can't be drawn:\n  %s", printable(path), strings.Join(art.Problems, "\n  "))
 }
 
 // newPenJob builds a job that draws the shapes, from the user's preset, config and flags. The purpose is

@@ -1,0 +1,5 @@
+kind: Added
+body: '`draw --dry-run` without `--preset` lists the size, colors, layers and problems of an SVG, and job summaries count the shapes that are skipped'
+time: 2026-12-28T12:00:00Z
+custom:
+    Issue: '#50'
