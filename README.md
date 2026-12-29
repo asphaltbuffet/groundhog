@@ -115,8 +115,8 @@ the last job didn't finish cleanly, or if you aren't sure.
 Without `--preset`, `groundhog draw card.svg --dry-run` lists the file's size, colors, layers and problems
 instead.
 
-To see where it lands on the mat, add `--picture card-on-mat.svg`. This saves an SVG at real size, with or
-without `--dry-run`.
+To see where it lands on the mat, add `--picture card-on-mat.svg` to the command with `--preset`. This saves
+an SVG at real size, with or without `--dry-run`.
 
 With the cutter connected and the mat loaded, check the cutter, try the pen, then draw:
 

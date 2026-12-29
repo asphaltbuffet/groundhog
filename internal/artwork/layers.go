@@ -5,6 +5,7 @@ package artwork
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/xo/okage/roxmltree"
@@ -18,12 +19,19 @@ const (
 // nameLayers gives an id to every Inkscape layer that has none, because the library only tells groups apart
 // by their ids. It returns the document to use.
 func nameLayers(doc *roxmltree.Document, text string) (*roxmltree.Document, error) {
-	var at []int // where each such layer's tag begins
+	var at []idPlace
+
+	// A style sheet may select by id, so one that is added could change what is shown.
+	for node := range doc.RootElement().Descendants() {
+		if node.IsElement() && node.TagName().Name() == styleName {
+			return doc, nil
+		}
+	}
 
 	for node := range doc.RootElement().Descendants() {
 		isGroup := node.IsElement() && node.TagName().Name() == "g"
 		if isGroup && layerName(node) != "" && plainAttributes(node)["id"] == "" {
-			at = append(at, node.Range().Start)
+			at = append(at, placeForID(node))
 		}
 	}
 
@@ -32,21 +40,61 @@ func nameLayers(doc *roxmltree.Document, text string) (*roxmltree.Document, erro
 	}
 
 	var (
-		named strings.Builder
-		done  int
+		named   strings.Builder
+		done, n int
+		taken   = ids(doc.RootElement())
 	)
 
-	for i, start := range at {
-		// The id goes right after the tag's name, which ends at a space.
-		end := start + strings.IndexAny(text[start:], " \t\r\n")
-		named.WriteString(text[done:end])
-		fmt.Fprintf(&named, ` id="%s%d"`, givenID, i)
-		done = end
+	for _, place := range at {
+		for taken[givenID+strconv.Itoa(n)] {
+			n++
+		}
+
+		pos, format := place.pos, "%s%d"
+		if !place.empty {
+			// The id goes right after the tag's name, which ends at a space.
+			pos += strings.IndexAny(text[pos:], " \t\r\n")
+			format = ` id="%s%d"`
+		}
+
+		named.WriteString(text[done:pos])
+		fmt.Fprintf(&named, format, givenID, n)
+		done = pos
+		n++
 	}
 
 	named.WriteString(text[done:])
 
 	return parseText(named.String())
+}
+
+// ids returns the ids that the file has.
+func ids(root roxmltree.Node) map[string]bool {
+	taken := map[string]bool{}
+
+	for node := range root.Descendants() {
+		if node.IsElement() {
+			taken[plainAttributes(node)["id"]] = true
+		}
+	}
+
+	return taken
+}
+
+// idPlace is where in the text a group gets its id.
+type idPlace struct {
+	pos   int  // where the tag begins, or the empty value of its id
+	empty bool // it has an id attribute, without a value
+}
+
+func placeForID(node roxmltree.Node) idPlace {
+	for a := range node.Attributes() {
+		if _, namespaced := a.Namespace(); !namespaced && a.Name() == "id" {
+			return idPlace{pos: a.RangeValue().Start, empty: true}
+		}
+	}
+
+	return idPlace{pos: node.Range().Start, empty: false}
 }
 
 // layers returns the named groups of a file by their ids.

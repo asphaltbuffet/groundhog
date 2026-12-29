@@ -15,6 +15,7 @@ type Artwork struct {
 	Width, Height float64
 
 	// Hidden and Unpainted count what is left out: what is hidden, and what has neither stroke nor fill.
+	// What a clone leaves out counts as one or as each of its shapes, depending on how it was left out.
 	Hidden, Unpainted int
 
 	// Problems are what can't be reproduced, each with its fix. No job may use artwork that has any.

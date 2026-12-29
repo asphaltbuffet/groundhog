@@ -103,7 +103,7 @@ func (in *drawInput) checkPreset() error {
 	}
 
 	o := in.Overrides
-	if o.Force != nil || o.Speed != nil || o.Repeat != nil || in.Offset != (offsetFlag{}) || in.Mat != "" ||
+	if o.Force != nil || o.Speed != nil || o.Repeat != nil || in.Offset.given || in.Mat != "" ||
 		in.Run.Picture != "" {
 		return errors.New("without --preset there is no job, so only the file is listed; " +
 			"--force, --speed, --repeat, --offset, --mat and --picture need one")
@@ -184,5 +184,5 @@ func newPenJob(streams *sealeye.IO, in penInput, purpose string, shapes []job.Sh
 		Shapes: shapes,
 	}
 
-	return job.New(mat, job.Placement{Offset: job.Point(in.Offset)}, []job.Pass{pass})
+	return job.New(mat, job.Placement{Offset: in.Offset.at}, []job.Pass{pass})
 }

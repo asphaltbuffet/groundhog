@@ -47,7 +47,10 @@ func (in *penInput) bind(b *sealeye.Binder, moved string, presetRequired bool) {
 }
 
 // offsetFlag reads an offset such as 20,35.5: millimeters across and down.
-type offsetFlag job.Point
+type offsetFlag struct {
+	at    job.Point
+	given bool // even 0,0 is refused where there is no job to move
+}
 
 func (o *offsetFlag) UnmarshalText(text []byte) error {
 	across, down, _ := strings.Cut(string(text), ",")
@@ -59,7 +62,7 @@ func (o *offsetFlag) UnmarshalText(text []byte) error {
 		return errors.New("must be two numbers of millimeters, such as 20,35.5")
 	}
 
-	*o = offsetFlag{X: x + 0, Y: y + 0} // adding 0 turns -0 into 0
+	*o = offsetFlag{at: job.Point{X: x + 0, Y: y + 0}, given: true} // adding 0 turns -0 into 0
 
 	return nil
 }

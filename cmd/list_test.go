@@ -145,6 +145,7 @@ func TestDrawNeedsPreset(t *testing.T) {
 		"draw " + artFile + " --yes":                      "--preset is required, except with --dry-run",
 		"draw " + artFile + " -n --force 3":               "need one",
 		"draw " + artFile + " -n --offset 1,1":            "need one",
+		"draw " + artFile + " -n --offset 0,0":            "need one",
 		"draw " + artFile + " -n --picture /work/pic.svg": "need one",
 	} {
 		t.Run(line, func(t *testing.T) {
@@ -181,4 +182,80 @@ func TestListProblemInUnnamedLayer(t *testing.T) {
 	require.Equal(t, 0, got.Code, got.Stderr)
 	assert.Contains(t, got.Stdout, "filters aren't supported (1 here)")
 	assert.NotContains(t, got.Stdout, "groundhog-layer")
+}
+
+// An id that is added to tell a layer apart must not let a style sheet select it.
+func TestListStyleSheetAndUnnamedLayer(t *testing.T) {
+	t.Parallel()
+
+	got := listArt(t, svgFile(
+		`<style>g[id] { display: none }</style>`+
+			`<g`+inkscapeNS+` inkscape:groupmode="layer" inkscape:label="L"><rect width="1" height="1"/></g>`,
+	))
+
+	require.Equal(t, 0, got.Code, got.Stderr)
+	assert.Contains(t, got.Stdout, "Shapes        1, ")
+}
+
+func TestListLayerWithEmptyID(t *testing.T) {
+	t.Parallel()
+
+	got := listArt(t, svgFile(
+		`<g`+inkscapeNS+` id="" inkscape:groupmode="layer" inkscape:label="L"><rect width="1" height="1"/></g>`,
+	))
+
+	require.Equal(t, 0, got.Code, got.Stderr)
+	assert.Contains(t, got.Stdout, "\n  L           1 shapes\n")
+}
+
+// A file may already use the ids that are given to layers without one.
+func TestListLayerIDAlreadyTaken(t *testing.T) {
+	t.Parallel()
+
+	const rect = `<rect width="1" height="1"/>`
+
+	got := listArt(t, svgFile(
+		`<g id="groundhog-layer-0">`+rect+`</g>`+
+			`<g`+inkscapeNS+` inkscape:groupmode="layer" inkscape:label="L">`+rect+`</g>`,
+	))
+
+	require.Equal(t, 0, got.Code, got.Stderr)
+	assert.Contains(t, got.Stdout, "\n  L           1 shapes\n  groundhog-layer-0 1 shapes\n")
+}
+
+// A style wins over an attribute, and its last declaration over the ones before.
+func TestListStyleOverridesHiding(t *testing.T) {
+	t.Parallel()
+
+	got := listArt(t, svgFile(
+		`<rect display="none" style="display:inline" width="1" height="1"/>`+
+			`<rect style="display:none;display:inline" width="1" height="1"/>`+
+			`<rect opacity="0" style="opacity:1" width="1" height="1"/>`,
+	))
+
+	require.Equal(t, 0, got.Code, got.Stderr)
+	assert.Contains(t, got.Stdout, "Shapes        3, ")
+	assert.NotContains(t, got.Stdout, "Skipped")
+}
+
+func TestListZeroOpacity(t *testing.T) {
+	t.Parallel()
+
+	got := listArt(t, svgFile(
+		`<rect opacity="0.0" width="1" height="1"/><rect opacity="0%" width="1" height="1"/>`+
+			`<rect style="opacity: .0" width="1" height="1"/>`,
+	))
+
+	require.Equal(t, 0, got.Code, got.Stderr)
+	assert.Contains(t, got.Stdout, "\nSkipped       3 hidden\n")
+}
+
+// What is in a symbol is only drawn where it is used.
+func TestListUnusedHiddenSymbol(t *testing.T) {
+	t.Parallel()
+
+	got := listArt(t, svgFile(`<symbol display="none"><rect width="1" height="1"/></symbol>`))
+
+	require.Equal(t, 0, got.Code, got.Stderr)
+	assert.NotContains(t, got.Stdout, "Skipped")
 }
