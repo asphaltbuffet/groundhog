@@ -97,10 +97,6 @@ func (r *reader) path(p *svg.Path) {
 	}
 
 	for _, shape := range scaled {
-		for i, point := range shape {
-			shape[i] = job.Point{X: round(point.X), Y: round(point.Y)}
-		}
-
 		r.shapes = append(r.shapes, Shape{Outline: shape, Color: color, Layers: slices.Clone(r.open)})
 	}
 }
@@ -112,12 +108,12 @@ func lowest(corner job.Point, shapes []job.Shape) job.Point {
 	return job.Point{X: min(corner.X, lo.X), Y: min(corner.Y, lo.Y)}
 }
 
-// anchor moves shapes that were scaled about the page's corner, so that the top-left corner of their
-// bounding box goes from where it is now to where it was before scaling.
-func anchor(shapes []Shape, from, to job.Point) {
+// settle moves the shapes and then rounds their points. Rounding comes only here, because rounding
+// before a move as well can leave a point one step from where it belongs.
+func settle(shapes []Shape, by job.Point) {
 	for _, shape := range shapes {
 		for i, p := range shape.Outline {
-			shape.Outline[i] = job.Point{X: round(p.X + to.X - from.X), Y: round(p.Y + to.Y - from.Y)}
+			shape.Outline[i] = job.Point{X: round(p.X + by.X), Y: round(p.Y + by.Y)}
 		}
 	}
 }

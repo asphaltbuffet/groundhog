@@ -58,9 +58,12 @@ func ReadSVG(data []byte, scale float64) (Artwork, error) {
 	r.ownCorner = r.corner
 	r.group(tree.Root())
 	r.unread(doc.RootElement(), false)
+	// Shapes scaled about the page's corner go back to where their own top-left corner was.
+	var move job.Point
 	if scale != 1 {
-		anchor(r.shapes, r.corner, r.ownCorner)
+		move = job.Point{X: r.ownCorner.X - r.corner.X, Y: r.ownCorner.Y - r.corner.Y}
 	}
+	settle(r.shapes, move)
 
 	size := tree.Size()
 	art := Artwork{
