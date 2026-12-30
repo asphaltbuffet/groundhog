@@ -52,7 +52,7 @@ func TestDrawSVGDryRun(t *testing.T) {
 }
 
 // strokes draws an SVG on a fake cutter, and returns what was sent for its shapes.
-func strokes(t *testing.T, svg string) []string {
+func strokes(t *testing.T, svg string, flags ...string) []string {
 	t.Helper()
 
 	machine := cuttertest.WithPen()
@@ -60,7 +60,8 @@ func strokes(t *testing.T, svg string) []string {
 	var got sealeyetest.Result
 
 	synctest.Test(t, func(t *testing.T) {
-		got = runWithHost(t, hostWith(machine), "draw "+artFile+" -p gel --yes", artFiles(svg))
+		line := strings.Join(append([]string{"draw", artFile, "-p gel --yes"}, flags...), " ")
+		got = runWithHost(t, hostWith(machine), line, artFiles(svg))
 	})
 
 	require.Equal(t, 0, got.Code, got.Stderr)

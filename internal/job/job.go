@@ -56,11 +56,6 @@ func (p Pass) Length() float64 {
 	return length
 }
 
-// Placement is where a job's artwork goes on the mat. It applies to every pass alike.
-type Placement struct {
-	Offset Point
-}
-
 // Job is everything that is sent to the cutter for one piece of artwork.
 type Job struct {
 	Mat       Mat
@@ -68,28 +63,42 @@ type Job struct {
 	Passes    []Pass // in order, with their shapes where they go on the mat
 }
 
-// New returns a job that draws or cuts the passes' shapes at the given placement. It is an error if any
-// movement would leave the mat's cutting area, or if there is nothing to move along.
-func New(mat Mat, placement Placement, passes []Pass) (Job, error) {
+// New returns a job that draws or cuts the passes' shapes at the given placement. The artwork is every
+// visible shape, whether or not a pass has it: its bounding box is what the placement goes by. It is an
+// error if any movement would leave the mat's cutting area, or if there is nothing to move along.
+func New(mat Mat, placement Placement, artwork []Shape, passes []Pass) (Job, error) {
 	job := Job{Mat: mat, Placement: placement}
+
+	place, size := placement.mapping(artwork)
 
 	for _, pass := range passes {
 		shapes := make([]Shape, 0, len(pass.Shapes))
 		for _, shape := range pass.Shapes {
-			shapes = append(shapes, placement.apply(shape))
+			shapes = append(shapes, place.apply(shape))
 		}
 
 		pass.Shapes = shapes
 		job.Passes = append(job.Passes, pass)
 	}
 
+	lo, hi := job.bounds()
+
 	// Without a point, the bounds would be infinite and fit any mat.
-	if lo, hi := job.bounds(); lo.X > hi.X {
+	if lo.X > hi.X {
 		return Job{}, errors.New("there is nothing to draw")
 	}
 
-	if err := job.checkFit(); err != nil {
+	// Checked before the copies are made, so that far too many of them are refused and not built.
+	columns, rows := placement.Grid()
+	step := Point{X: size.X + placement.Gap, Y: size.Y + placement.Gap}
+	hi = Point{X: hi.X + float64(columns-1)*step.X, Y: hi.Y + float64(rows-1)*step.Y}
+
+	if err := job.checkFit(lo, hi); err != nil {
 		return Job{}, err
+	}
+
+	for i := range job.Passes {
+		job.Passes[i].Shapes = copies(job.Passes[i].Shapes, columns, rows, step)
 	}
 
 	return job, nil
@@ -105,10 +114,10 @@ func (j Job) Size() (float64, float64) {
 	return hi.X - lo.X, hi.Y - lo.Y
 }
 
-func (j Job) checkFit() error {
+// checkFit returns an error if the corners of what the job covers aren't both on the mat.
+func (j Job) checkFit(lo, hi Point) error {
 	const rounding = 1e-6 // sums of decimal fractions aren't exact
 
-	lo, hi := j.bounds()
 	if lo.X >= -rounding && lo.Y >= -rounding && hi.X <= j.Mat.Width+rounding && hi.Y <= j.Mat.Height+rounding {
 		return nil
 	}
@@ -144,13 +153,4 @@ func Bounds(shapes []Shape) (Point, Point) {
 	}
 
 	return lo, hi
-}
-
-func (p Placement) apply(shape Shape) Shape {
-	placed := make(Shape, 0, len(shape))
-	for _, point := range shape {
-		placed = append(placed, Point{X: point.X + p.Offset.X, Y: point.Y + p.Offset.Y})
-	}
-
-	return placed
 }

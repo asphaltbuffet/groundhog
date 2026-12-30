@@ -23,6 +23,10 @@ type drawInput struct {
 
 	File   string
 	NoJoin bool
+	Rotate numberFlag
+	Scale  scaleFlag
+	Copies copiesFlag
+	Gap    gapFlag
 }
 
 func newDrawCommand(runner jobRunner) sealeye.CommandOrGroup {
@@ -32,8 +36,11 @@ func newDrawCommand(runner jobRunner) sealeye.CommandOrGroup {
 		Long: `draw the shapes of an SVG with a pen
 
 This draws the outline of every visible shape, whether it is stroked, filled or both, at its real size and
-where it is on the page. The page's top-left corner is that of the cutting area, unless --offset moves the
-artwork. The preset must be for a pen.
+where it is on the page. The page's top-left corner is that of the cutting area. The preset must be for a pen.
+
+--scale makes the artwork larger or smaller, and --rotate turns it clockwise. Both keep the top-left corner
+of the box around everything visible where it is. --offset then moves it. --copies 3x2 draws it in 3 columns
+and 2 rows, --gap millimeters apart, finishing one copy before the next.
 
 Open lines whose ends meet within 0.05 mm are drawn as one if they have the same color and layer, unless
 three or more ends meet there, or --no-join turns this off. Identical shapes, even if drawn the other way
@@ -55,10 +62,15 @@ is left out, and its problems.
 			"draw card.svg --dry-run",
 			"draw card.svg --preset pen --dry-run",
 			"draw card.svg --preset pen --offset 20,35.5",
+			"draw card.svg --preset pen --copies 3x2 --gap 5",
 		},
 		Input: func(b *sealeye.Binder, in *drawInput) {
 			b.Form(sealeye.Arg(&in.File, "file", sealeye.NotEmpty()).Help("the SVG to draw").Files())
 			in.bind(b, "the artwork", false)
+			b.Flag(&in.Rotate, "rotate", "", "turn the artwork clockwise").Placeholder("DEG")
+			b.Flag(&in.Scale, "scale", "", "make the artwork this many times as large").Placeholder("FACTOR")
+			b.Flag(&in.Copies, "copies", "", "this many copies across and down").Placeholder("CxR")
+			b.Flag(&in.Gap, "gap", "", "the millimeters between copies").Placeholder("MM")
 			b.Flag(&in.NoJoin, "no-join", "", "don't join open lines that meet")
 		},
 		Validate: func(in *drawInput) error { return in.checkPreset() },
@@ -67,7 +79,7 @@ is left out, and its problems.
 				return nil, errors.New("--picture would replace the artwork; give it another file")
 			}
 
-			art, err := loadArtwork(streams.Files, in.File)
+			art, err := loadArtwork(streams.Files, in.File, in.Scale.factor())
 			if err != nil {
 				return nil, err
 			}
@@ -80,7 +92,12 @@ is left out, and its problems.
 				return nil, err
 			}
 
-			drawJob, err := newPenJob(streams, in.penInput, "draw", tidy(art, in.NoJoin))
+			placement := job.Placement{
+				Scale: in.Scale.factor(), Rotate: in.Rotate.value,
+				Columns: in.Copies.columns, Rows: in.Copies.rows, Gap: in.Gap.value,
+			}
+
+			drawJob, err := newPenJob(streams, in.penInput, "draw", placement, art.Outlines(), tidy(art, in.NoJoin))
 			if err != nil {
 				return nil, err
 			}
@@ -117,9 +134,10 @@ func (in *drawInput) checkPreset() error {
 
 	o := in.Overrides
 	if o.Force != nil || o.Speed != nil || o.Repeat != nil || in.Offset.given || in.Mat != "" ||
-		in.Run.Picture != "" || in.NoJoin {
+		in.Run.Picture != "" || in.NoJoin || in.Rotate.given || in.Scale.given || in.Copies.columns > 0 || in.Gap.given {
 		return errors.New("without --preset there is no job, so only the file is listed; " +
-			"--force, --speed, --repeat, --offset, --mat, --picture and --no-join need one")
+			"--force, --speed, --repeat, --offset, --rotate, --scale, --copies, --gap, --mat, --picture " +
+			"and --no-join need one")
 	}
 
 	return nil
@@ -138,7 +156,7 @@ func sameFile(files sealeye.Files, a, b string) bool {
 }
 
 // loadArtwork reads a file, whether or not it can be reproduced.
-func loadArtwork(files sealeye.Files, path string) (artwork.Artwork, error) {
+func loadArtwork(files sealeye.Files, path string, scale float64) (artwork.Artwork, error) {
 	file, err := files.Open(path)
 	if err != nil {
 		return artwork.Artwork{}, fmt.Errorf("reading the artwork: %w", err)
@@ -150,7 +168,7 @@ func loadArtwork(files sealeye.Files, path string) (artwork.Artwork, error) {
 		return artwork.Artwork{}, fmt.Errorf("reading the artwork: %w", err)
 	}
 
-	art, err := artwork.ReadSVG(data)
+	art, err := artwork.ReadSVG(data, scale)
 	if err != nil {
 		return artwork.Artwork{}, fmt.Errorf("%s: %w", printable(path), err)
 	}
@@ -169,8 +187,10 @@ func checkArtwork(art artwork.Artwork, path string) error {
 }
 
 // newPenJob builds a job of one pass that draws the given shapes, with the settings of the user's preset,
-// config and flags. The purpose is named if the preset is for a blade.
-func newPenJob(streams *sealeye.IO, in penInput, purpose string, pass job.Pass) (job.Job, error) {
+// config and flags. The purpose is named if the preset is for a blade. The artwork is what the placement goes by.
+func newPenJob(
+	streams *sealeye.IO, in penInput, purpose string, placement job.Placement, art []job.Shape, pass job.Pass,
+) (job.Job, error) {
 	settings, err := config.Load(streams.Files, streams.Getenv)
 	if err != nil {
 		return job.Job{}, err
@@ -195,5 +215,7 @@ func newPenJob(streams *sealeye.IO, in penInput, purpose string, pass job.Pass) 
 	pass.Preset, pass.Tool = preset.Name, job.Pen()
 	pass.Force, pass.Speed, pass.Repeat = preset.Force, preset.Speed, preset.Repeat
 
-	return job.New(mat, job.Placement{Offset: in.Offset.at}, []job.Pass{pass})
+	placement.Offset = in.Offset.at
+
+	return job.New(mat, placement, art, []job.Pass{pass})
 }

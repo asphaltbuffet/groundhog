@@ -3,6 +3,7 @@
 package cmd
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"math"
@@ -21,8 +22,12 @@ the last job didn't finish cleanly, or if you aren't sure.`
 type JobSummary struct {
 	Passes           []PassSummary    `json:"passes"`
 	Mat              string           `json:"mat"`
+	Scale            float64          `json:"scale"`
+	Rotate           float64          `json:"rotate_deg"` // clockwise
 	Offset           Offset           `json:"offset_mm"`
-	Size             Size             `json:"size_mm"`
+	Copies           Copies           `json:"copies"`
+	Gap              float64          `json:"gap_mm"`            // between copies
+	Size             Size             `json:"size_mm"`           // of all copies together
 	Skipped          Skipped          `json:"skipped"`           // what of the artwork is left out
 	Joined           Joined           `json:"joined"`            // the open lines that were joined
 	JoiningOff       bool             `json:"joining_off"`       // by --no-join
@@ -76,6 +81,12 @@ type Offset struct {
 	Down   float64 `json:"down"`
 }
 
+// Copies is how many times the artwork is made, across and down.
+type Copies struct {
+	Columns int `json:"columns"`
+	Rows    int `json:"rows"`
+}
+
 // Size is how much of the mat a job covers.
 type Size struct {
 	Width  float64 `json:"width"`
@@ -84,9 +95,14 @@ type Size struct {
 
 func newJobSummary(j job.Job) JobSummary {
 	width, height := j.Size()
+	columns, rows := j.Placement.Grid()
 
 	summary := JobSummary{
 		Mat:              j.Mat.Name,
+		Scale:            cmp.Or(j.Placement.Scale, 1),
+		Rotate:           j.Placement.Rotate,
+		Copies:           Copies{Columns: columns, Rows: rows},
+		Gap:              j.Placement.Gap,
 		Offset:           Offset{Across: j.Placement.Offset.X, Down: j.Placement.Offset.Y},
 		Size:             Size{Width: roundLength(width), Height: roundLength(height)},
 		StartingPosition: strings.ReplaceAll(startingPosition, "\n", " "),
@@ -138,7 +154,21 @@ func (s JobSummary) WriteText(w io.Writer) error {
 	}
 
 	line("Mat", "%s", s.Mat)
+
+	if s.Scale != 1 {
+		line("Scale", "%s times", decimal(s.Scale))
+	}
+
+	if s.Rotate != 0 {
+		line("Rotation", "%s degrees clockwise", decimal(s.Rotate))
+	}
+
 	line("Offset", "%s mm across, %s mm down", decimal(s.Offset.Across), decimal(s.Offset.Down))
+
+	if s.Copies != (Copies{Columns: 1, Rows: 1}) {
+		line("Copies", "%d across x %d down, %s mm apart", s.Copies.Columns, s.Copies.Rows, decimal(s.Gap))
+	}
+
 	line("Size", "%s x %s mm", decimal(s.Size.Width), decimal(s.Size.Height))
 
 	if skipped := s.Skipped.text(); skipped != "" {

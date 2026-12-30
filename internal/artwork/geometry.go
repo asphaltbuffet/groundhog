@@ -86,12 +86,35 @@ func (r *reader) path(p *svg.Path) {
 		color = fmt.Sprintf("#%02x%02x%02x", c.Red, c.Green, c.Blue)
 	}
 
-	for _, shape := range outlines(p.Data(), r.toPage(p.AbsTransform()), filled) {
-		for i, point := range shape {
-			shape[i] = job.Point{X: round(point.X), Y: round(point.Y)}
-		}
+	toPage := r.toPage(p.AbsTransform())
+	scaled := outlines(p.Data(), toPage, filled)
 
+	// The corners of the bounding box of everything, at the size asked for and at the artwork's own. The
+	// second is measured on its own lines: shrinking can flatten away how far a curve goes.
+	r.corner = lowest(r.corner, scaled)
+	if r.scale != 1 {
+		r.ownCorner = lowest(r.ownCorner, outlines(p.Data(), toPage.then(scaling(1/r.scale)), filled))
+	}
+
+	for _, shape := range scaled {
 		r.shapes = append(r.shapes, Shape{Outline: shape, Color: color, Layers: slices.Clone(r.open)})
+	}
+}
+
+// lowest returns the top-left corner of the point and the shapes together.
+func lowest(corner job.Point, shapes []job.Shape) job.Point {
+	lo, _ := job.Bounds(shapes)
+
+	return job.Point{X: min(corner.X, lo.X), Y: min(corner.Y, lo.Y)}
+}
+
+// settle moves the shapes and then rounds their points. Rounding comes only here, because rounding
+// before a move as well can leave a point one step from where it belongs.
+func settle(shapes []Shape, by job.Point) {
+	for _, shape := range shapes {
+		for i, p := range shape.Outline {
+			shape.Outline[i] = job.Point{X: round(p.X + by.X), Y: round(p.Y + by.Y)}
+		}
 	}
 }
 

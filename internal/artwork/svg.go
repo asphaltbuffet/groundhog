@@ -7,9 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/asphaltbuffet/groundhog/internal/job"
 
 	"github.com/xo/okage/roxmltree"
 	"github.com/xo/okage/svg"
@@ -27,8 +30,10 @@ const (
 	precision = 0.001
 )
 
-// ReadSVG reads an SVG file, which may be compressed.
-func ReadSVG(data []byte) (Artwork, error) {
+// ReadSVG reads an SVG file, which may be compressed. The shapes are scaled by the factor, keeping the
+// top-left corner of their bounding box in place; the page's size is not. Scaling happens here, so that
+// curves are as close to their lines at the finished size as they should be.
+func ReadSVG(data []byte, scale float64) (Artwork, error) {
 	doc, err := parseXML(data)
 	if err != nil {
 		return Artwork{}, err
@@ -48,15 +53,23 @@ func ReadSVG(data []byte) (Artwork, error) {
 		return Artwork{}, fmt.Errorf("reading the SVG: %w", err)
 	}
 
-	r := reader{mmPerPixel: mmPerInch / dpi, named: layers(doc.RootElement())}
+	r := reader{mmPerPixel: mmPerInch / dpi * scale, scale: scale, named: layers(doc.RootElement())}
+	r.corner = job.Point{X: math.Inf(1), Y: math.Inf(1)}
+	r.ownCorner = r.corner
 	r.group(tree.Root())
 	r.unread(doc.RootElement(), false)
+	// Shapes scaled about the page's corner go back to where their own top-left corner was.
+	var move job.Point
+	if scale != 1 {
+		move = job.Point{X: r.ownCorner.X - r.corner.X, Y: r.ownCorner.Y - r.corner.Y}
+	}
+	settle(r.shapes, move)
 
 	size := tree.Size()
 	art := Artwork{
 		Shapes:    r.shapes,
-		Width:     round(float64(size.Width()) * r.mmPerPixel),
-		Height:    round(float64(size.Height()) * r.mmPerPixel),
+		Width:     round(float64(size.Width()) * mmPerInch / dpi),
+		Height:    round(float64(size.Height()) * mmPerInch / dpi),
 		Hidden:    r.hidden,
 		Unpainted: r.unpainted,
 		Problems:  r.problems(),
@@ -236,6 +249,8 @@ func (anyFont) Load(svg.FontKey) (svg.FontData, bool) { return svg.NewFontData(g
 // reader collects what is in a tree.
 type reader struct {
 	mmPerPixel          float64
+	scale               float64
+	corner, ownCorner   job.Point         // the top-left one of all shapes' bounding box, scaled and not
 	named               map[string]*Layer // the groups that have a name, by id
 	open                []*Layer          // those that are being read
 	shapes              []Shape
