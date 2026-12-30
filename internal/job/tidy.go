@@ -3,7 +3,6 @@
 package job
 
 import (
-	"cmp"
 	"math"
 	"slices"
 )
@@ -73,7 +72,7 @@ const identical = 0.001
 func unique[T any](items []T, shapeOf func(T) Shape) []T {
 	type key struct {
 		points int
-		at     int // where across the mat the middle of the shape is
+		x, y   int // where the middle of the shape is
 	}
 
 	// Between identical shapes the middle differs by at most half a cell, so rounding puts them in the same
@@ -85,20 +84,55 @@ func unique[T any](items []T, shapeOf func(T) Shape) []T {
 	seen := map[key][]Shape{}
 
 	for _, item := range items {
-		shape := shapeOf(item)
+		shape := plain(shapeOf(item))
 		lo, hi := Bounds([]Shape{shape})
-		at := int(math.Floor((lo.X/2 + hi.X/2) / cellSize))
+		x := int(math.Floor((lo.X/2 + hi.X/2) / cellSize))
+		y := int(math.Floor((lo.Y/2 + hi.Y/2) / cellSize))
 		equal := func(other Shape) bool { return sameShape(shape, other) }
 
 		duplicate := false
-		for d := -1; d <= 1; d++ {
-			duplicate = duplicate || slices.ContainsFunc(seen[key{len(shape), at + d}], equal)
+
+		for dx := -1; dx <= 1; dx++ {
+			for dy := -1; dy <= 1; dy++ {
+				duplicate = duplicate || slices.ContainsFunc(seen[key{len(shape), x + dx, y + dy}], equal)
+			}
 		}
 
 		if !duplicate {
-			seen[key{len(shape), at}] = append(seen[key{len(shape), at}], shape)
+			own := key{len(shape), x, y}
+			seen[own] = append(seen[own], shape)
 			kept = append(kept, item)
 		}
+	}
+
+	return kept
+}
+
+// plain returns a shape without the points that are on a straight run, for comparing outlines. A closed
+// one doesn't begin in the middle of a run either.
+func plain(shape Shape) Shape {
+	if len(shape) <= segmentPoints {
+		return shape
+	}
+
+	kept, from := Shape{shape[0]}, 0
+
+	for i := 1; i < len(shape)-1; i++ {
+		// Every point since the last one kept is looked at, so that small bends can't add up.
+		bent := slices.ContainsFunc(shape[from+1:i+1], func(p Point) bool {
+			return !onSegment(p, shape[from], shape[i+1], identical)
+		})
+		if bent {
+			kept, from = append(kept, shape[i]), i
+		}
+	}
+
+	kept = append(kept, shape[len(shape)-1])
+
+	// A closed shape with no more points than a triangle's has no other place to begin.
+	const triangle = 4
+	if n := len(kept); n > triangle && closed(kept) && onSegment(kept[0], kept[n-2], kept[1], identical) {
+		kept = append(kept[1:n-1], kept[1])
 	}
 
 	return kept
@@ -139,6 +173,18 @@ func near(a, b Point, within float64) bool {
 	return math.Hypot(a.X-b.X, a.Y-b.Y) <= within+rounding
 }
 
+// onSegment reports whether p is within the given distance of the straight line from a to b.
+func onSegment(p, a, b Point, within float64) bool {
+	dx, dy := b.X-a.X, b.Y-a.Y
+
+	var along float64
+	if squared := dx*dx + dy*dy; squared > 0 {
+		along = min(1, max(0, ((p.X-a.X)*dx+(p.Y-a.Y)*dy)/squared))
+	}
+
+	return near(p, Point{X: a.X + along*dx, Y: a.Y + along*dy}, within)
+}
+
 func endPoint(lines []PaintedShape, end int) Point {
 	shape := lines[end/endsPerLine].Shape
 
@@ -175,24 +221,26 @@ func partners(lines []PaintedShape) []int {
 	return joined
 }
 
+// matching reports whether two ends are near each other, on shapes with the same color and layer. A
+// gradient or a pattern is no color, so only the two ends of one shape match without one.
+func matching(lines []PaintedShape, a, b int) bool {
+	first, second := lines[a/endsPerLine], lines[b/endsPerLine]
+
+	colored := first.Color != "" || a/endsPerLine == b/endsPerLine
+
+	return colored && first.Color == second.Color && first.Layer == second.Layer &&
+		near(endPoint(lines, a), endPoint(lines, b), joinWithin)
+}
+
 // nearEnds returns for each end of an open line the one other end near it, or alone or crowd.
 func nearEnds(lines []PaintedShape) []int {
+	// Wider than joinWithin, so that two ends that far apart are in the same cell or neighboring ones.
+	const cellSize = 2 * joinWithin
+
+	type cell struct{ x, y int }
+
 	meets := make([]int, len(lines)*endsPerLine)
-
-	var open []int
-
-	for end := range meets {
-		meets[end] = alone
-
-		if !closed(lines[end/endsPerLine].Shape) {
-			open = append(open, end)
-		}
-	}
-
-	// Sorted across the mat, so that each end is only compared with those close by.
-	slices.SortFunc(open, func(a, b int) int {
-		return cmp.Compare(endPoint(lines, a).X, endPoint(lines, b).X)
-	})
+	grid := map[cell][]int{} // the ends that have been looked at, by where they are
 
 	meet := func(a, b int) {
 		if meets[a] == alone {
@@ -202,19 +250,28 @@ func nearEnds(lines []PaintedShape) []int {
 		}
 	}
 
-	for i, a := range open {
-		for _, b := range open[i+1:] {
-			from, to := endPoint(lines, a), endPoint(lines, b)
-			if to.X-from.X > joinWithin+rounding {
-				break
-			}
+	for b := range meets {
+		meets[b] = alone
 
-			first, second := lines[a/endsPerLine], lines[b/endsPerLine]
-			if first.Color == second.Color && first.Layer == second.Layer && near(from, to, joinWithin) {
-				meet(a, b)
-				meet(b, a)
+		if closed(lines[b/endsPerLine].Shape) {
+			continue
+		}
+
+		to := endPoint(lines, b)
+		at := cell{int(math.Floor(to.X / cellSize)), int(math.Floor(to.Y / cellSize))}
+
+		for dx := -1; dx <= 1; dx++ {
+			for dy := -1; dy <= 1; dy++ {
+				for _, a := range grid[cell{at.x + dx, at.y + dy}] {
+					if matching(lines, a, b) {
+						meet(a, b)
+						meet(b, a)
+					}
+				}
 			}
 		}
+
+		grid[at] = append(grid[at], b)
 	}
 
 	return meets

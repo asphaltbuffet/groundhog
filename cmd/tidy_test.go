@@ -49,6 +49,18 @@ func TestDrawWhatIsJoined(t *testing.T) {
 			[]string{"M20,20 D20,40", "M20,40 D40,40", "M20,40 D20,60"},
 		},
 		"another color": {first + `<path d="M2 1 L2 2" stroke="red"/>`, apart},
+		"gradients, which have no color": {
+			`<linearGradient id="a" gradientUnits="userSpaceOnUse" x2="9"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient>` +
+				`<linearGradient id="b" gradientUnits="userSpaceOnUse" x2="9"><stop stop-color="lime"/><stop offset="1" stop-color="black"/></linearGradient>` +
+				`<polyline fill="none" stroke="url(#a)" points="1,1 2,1"/>` +
+				`<polyline fill="none" stroke="url(#b)" points="2,1 2,2"/>`,
+			apart,
+		},
+		"a gradient line that almost closes itself": {
+			`<linearGradient id="a" gradientUnits="userSpaceOnUse" x2="9"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient>` +
+				`<polyline fill="none" stroke="url(#a)" points="1,1 2,1 2,2 1,1.04"/>`,
+			[]string{"M20,20 D20,40 D40,40 D21,20 D20,20"},
+		},
 		"another layer": {
 			`<g` + inkscape + `i:label="a">` + first + `</g><g` + inkscape + `i:label="a">` + second + `</g>`,
 			apart,
@@ -200,6 +212,10 @@ func TestDrawInnerShapesFirst(t *testing.T) {
 			notched + `<path d="M5 20 L25 20"/>`,
 			[]string{"M20,20", "M400,100"},
 		},
+		"out of the shape through its corners": {
+			`<path d="M0 0 H30 V30 H14 L12 20 L14 10 H8 L10 20 L8 30 H0 Z"/><path d="M5 20 H25"/>`,
+			[]string{"M0,0", "M400,100"},
+		},
 		"a hole touching the outline": {
 			square(1, 20) + `<path d="M5 1 L8 4 L5 7 L2 4 Z"/>`,
 			[]string{"M20,100", "M20,20"},
@@ -262,6 +278,8 @@ func TestDrawSameOutlineFromElsewhere(t *testing.T) {
 		"begun at another corner":       square + `<path d="M5 5 H1 V1 H5 Z"/>`,
 		"and the other way round":       square + `<path d="M5 1 H1 V5 H5 Z"/>`,
 		"made of lines that are joined": square + lines,
+		"begun in the middle of a side": square + `<path d="M3 1 H5 V5 H1 V1 Z"/>`,
+		"with a point along a side":     square + `<path d="M1 1 H5 V3 V5 H1 Z"/>`,
 	}
 
 	for name, content := range tests {

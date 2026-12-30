@@ -2,10 +2,7 @@
 
 package job
 
-import (
-	"math"
-	"slices"
-)
+import "slices"
 
 // onOutline is how close to a shape's outline a point counts as on it, in mm. Two outlines of the same
 // curve, begun at different places, are up to this far apart.
@@ -85,16 +82,11 @@ func contains(outer, inner Shape) bool {
 	inside := false
 
 	for i, p := range inner {
-		// The middle of a line finds one that leaves the shape between two points of its outline.
+		// The points between find a line that leaves the shape between two of its own points.
 		samples := []Point{p}
 
 		if i > 0 {
-			from := inner[i-1]
-			samples = append(samples, Point{X: (from.X + p.X) / 2, Y: (from.Y + p.Y) / 2}) //nolint:mnd // halfway
-
-			if crosses(outer, from, p) {
-				return false
-			}
+			samples = append(samples, middles(outer, inner[i-1], p)...)
 		}
 
 		for _, sample := range samples {
@@ -113,15 +105,7 @@ func contains(outer, inner Shape) bool {
 
 func onEdge(shape Shape, p Point) bool {
 	for i := 1; i < len(shape); i++ {
-		a, b := shape[i-1], shape[i]
-		dx, dy := b.X-a.X, b.Y-a.Y
-
-		var along float64
-		if squared := dx*dx + dy*dy; squared > 0 {
-			along = min(1, max(0, ((p.X-a.X)*dx+(p.Y-a.Y)*dy)/squared))
-		}
-
-		if near(p, Point{X: a.X + along*dx, Y: a.Y + along*dy}, onOutline) {
+		if onSegment(p, shape[i-1], shape[i], onOutline) {
 			return true
 		}
 	}
@@ -144,27 +128,43 @@ func encloses(shape Shape, p Point) bool {
 	return inside
 }
 
-// crosses reports whether the line from a to b goes through the outline, from clearly one side of one of
-// its lines to clearly the other.
-func crosses(shape Shape, a, b Point) bool {
-	// side is how far p is from the line through from and to, with a sign for which side of it.
-	side := func(from, to, p Point) float64 {
-		length := math.Hypot(to.X-from.X, to.Y-from.Y)
-		if length == 0 {
-			return 0
+// middles returns the middle of each piece of the line from a to b, cut wherever it meets the outline, so
+// that each piece that is outside has a point there.
+func middles(shape Shape, a, b Point) []Point {
+	dx, dy := b.X-a.X, b.Y-a.Y
+	at := func(t float64) Point { return Point{X: a.X + t*dx, Y: a.Y + t*dy} }
+	cuts := []float64{0, 1}
+	cut := func(t float64) {
+		if t > 0 && t < 1 {
+			cuts = append(cuts, t)
 		}
-
-		return ((to.X-from.X)*(p.Y-from.Y) - (to.Y-from.Y)*(p.X-from.X)) / length
 	}
-
-	apart := func(s, t float64) bool { return min(s, t) < -onOutline && max(s, t) > onOutline }
 
 	for i := 1; i < len(shape); i++ {
-		c, d := shape[i-1], shape[i]
-		if apart(side(c, d, a), side(c, d, b)) && apart(side(a, b, c), side(a, b, d)) {
-			return true
+		c := shape[i-1]
+		ex, ey := shape[i].X-c.X, shape[i].Y-c.Y
+
+		// A corner of the outline on the line.
+		if squared := dx*dx + dy*dy; squared > 0 {
+			if t := ((c.X-a.X)*dx + (c.Y-a.Y)*dy) / squared; near(c, at(t), onOutline) {
+				cut(t)
+			}
+		}
+
+		// A side of the outline that the line meets.
+		if across := dx*ey - dy*ex; across != 0 {
+			if u := ((c.X-a.X)*dy - (c.Y-a.Y)*dx) / across; u >= 0 && u <= 1 {
+				cut(((c.X-a.X)*ey - (c.Y-a.Y)*ex) / across)
+			}
 		}
 	}
 
-	return false
+	slices.Sort(cuts)
+
+	points := make([]Point, 0, len(cuts)-1)
+	for i := 1; i < len(cuts); i++ {
+		points = append(points, at((cuts[i-1]+cuts[i])/2)) //nolint:mnd // halfway
+	}
+
+	return points
 }
