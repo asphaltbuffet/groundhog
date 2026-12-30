@@ -53,11 +53,14 @@ func ReadSVG(data []byte, scale float64) (Artwork, error) {
 		return Artwork{}, fmt.Errorf("reading the SVG: %w", err)
 	}
 
-	r := reader{mmPerPixel: mmPerInch / dpi * scale, named: layers(doc.RootElement())}
+	r := reader{mmPerPixel: mmPerInch / dpi * scale, scale: scale, named: layers(doc.RootElement())}
 	r.corner = job.Point{X: math.Inf(1), Y: math.Inf(1)}
+	r.ownCorner = r.corner
 	r.group(tree.Root())
 	r.unread(doc.RootElement(), false)
-	anchor(r.shapes, r.corner, scale)
+	if scale != 1 {
+		anchor(r.shapes, r.corner, r.ownCorner)
+	}
 
 	size := tree.Size()
 	art := Artwork{
@@ -243,7 +246,8 @@ func (anyFont) Load(svg.FontKey) (svg.FontData, bool) { return svg.NewFontData(g
 // reader collects what is in a tree.
 type reader struct {
 	mmPerPixel          float64
-	corner              job.Point         // the top-left one of all shapes' bounding box
+	scale               float64
+	corner, ownCorner   job.Point         // the top-left one of all shapes' bounding box, scaled and not
 	named               map[string]*Layer // the groups that have a name, by id
 	open                []*Layer          // those that are being read
 	shapes              []Shape

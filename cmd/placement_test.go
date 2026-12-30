@@ -228,3 +228,13 @@ func TestDrawCopiesAtTheEdge(t *testing.T) {
 	got = runWithFiles(t, line+"274.81", files)
 	assert.Equal(t, 1, got.Code)
 }
+
+// Shrinking can flatten a curve into a line. Its corner is still that of the curve at its own size.
+func TestDrawShrunkCurveKeepsItsCorner(t *testing.T) {
+	t.Parallel()
+
+	// The curve goes from 40,20 to 40,220, and as far left as 32.5.
+	got := strokes(t, svgFile(`<path d="M40 20 C30 20 30 220 40 220" fill="none" stroke="red"/>`), "--scale 0.001")
+
+	assert.Equal(t, []string{"M400,650 D404,650"}, got)
+}

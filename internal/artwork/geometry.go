@@ -86,9 +86,18 @@ func (r *reader) path(p *svg.Path) {
 		color = fmt.Sprintf("#%02x%02x%02x", c.Red, c.Green, c.Blue)
 	}
 
-	for _, shape := range outlines(p.Data(), r.toPage(p.AbsTransform()), filled) {
+	toPage := r.toPage(p.AbsTransform())
+	scaled := outlines(p.Data(), toPage, filled)
+
+	// The corners of the bounding box of everything, at the size asked for and at the artwork's own. The
+	// second is measured on its own lines: shrinking can flatten away how far a curve goes.
+	r.corner = lowest(r.corner, scaled)
+	if r.scale != 1 {
+		r.ownCorner = lowest(r.ownCorner, outlines(p.Data(), toPage.then(scaling(1/r.scale)), filled))
+	}
+
+	for _, shape := range scaled {
 		for i, point := range shape {
-			r.corner = job.Point{X: min(r.corner.X, point.X), Y: min(r.corner.Y, point.Y)}
 			shape[i] = job.Point{X: round(point.X), Y: round(point.Y)}
 		}
 
@@ -96,19 +105,19 @@ func (r *reader) path(p *svg.Path) {
 	}
 }
 
-// anchor moves shapes that were scaled about the page's corner to where scaling about the top-left corner
-// of their own bounding box would have left them. The corner is where it is now, before any rounding, whose
-// error dividing by a small scale would magnify.
-func anchor(shapes []Shape, corner job.Point, scale float64) {
-	if scale == 1 || len(shapes) == 0 {
-		return
-	}
+// lowest returns the top-left corner of the point and the shapes together.
+func lowest(corner job.Point, shapes []job.Shape) job.Point {
+	lo, _ := job.Bounds(shapes)
 
-	across, down := corner.X/scale-corner.X, corner.Y/scale-corner.Y
+	return job.Point{X: min(corner.X, lo.X), Y: min(corner.Y, lo.Y)}
+}
 
+// anchor moves shapes that were scaled about the page's corner, so that the top-left corner of their
+// bounding box goes from where it is now to where it was before scaling.
+func anchor(shapes []Shape, from, to job.Point) {
 	for _, shape := range shapes {
 		for i, p := range shape.Outline {
-			shape.Outline[i] = job.Point{X: round(p.X + across), Y: round(p.Y + down)}
+			shape.Outline[i] = job.Point{X: round(p.X + to.X - from.X), Y: round(p.Y + to.Y - from.Y)}
 		}
 	}
 }
