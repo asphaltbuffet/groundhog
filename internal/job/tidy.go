@@ -3,6 +3,7 @@
 package job
 
 import (
+	"cmp"
 	"math"
 	"slices"
 )
@@ -108,8 +109,11 @@ func unique[T any](items []T, shapeOf func(T) Shape) []T {
 	return kept
 }
 
+// sharp is how far off the line between its neighbors a point must be to be on no straight run.
+const sharp = 2 * identical
+
 // plain returns a shape without the points that are on a straight run, for comparing outlines. A closed
-// one doesn't begin in the middle of a run either.
+// one doesn't begin in the middle of a run either. The result doesn't depend on the shape's direction.
 func plain(shape Shape) Shape {
 	if len(shape) <= segmentPoints {
 		return shape
@@ -117,17 +121,13 @@ func plain(shape Shape) Shape {
 
 	kept, from := Shape{shape[0]}, 0
 
-	for i := 1; i < len(shape)-1; i++ {
-		// Every point since the last one kept is looked at, so that small bends can't add up.
-		bent := slices.ContainsFunc(shape[from+1:i+1], func(p Point) bool {
-			return !onSegment(p, shape[from], shape[i+1], identical)
-		})
-		if bent {
-			kept, from = append(kept, shape[i]), i
+	for i := 1; i < len(shape); i++ {
+		// A point this far off the line between its neighbors is on no straight run. Ending the runs at these
+		// keeps them short where a shape zigzags.
+		if i == len(shape)-1 || !onSegment(shape[i], shape[i-1], shape[i+1], sharp) {
+			kept, from = straighten(kept, shape[from:i+1]), i
 		}
 	}
-
-	kept = append(kept, shape[len(shape)-1])
 
 	// A closed shape with no more points than a triangle's has no other place to begin.
 	const triangle = 4
@@ -136,6 +136,42 @@ func plain(shape Shape) Shape {
 	}
 
 	return kept
+}
+
+// straighten appends to kept the points of a run that its outline needs, without the first. This is the
+// Ramer-Douglas-Peucker method: if any point is too far from the line between the ends, the run is split at
+// the farthest one.
+func straighten(kept, run Shape) Shape {
+	a, b := run[0], run[len(run)-1]
+
+	var farthest float64
+	for _, p := range run {
+		farthest = max(farthest, offSegment(p, a, b))
+	}
+
+	if farthest <= identical+rounding {
+		return append(kept, b)
+	}
+
+	// Of those equally far, the one nearest the middle, then the one with the lowest coordinates. That is the
+	// same point from either end, and splits evenly.
+	middle := Point{X: (a.X + b.X) / 2, Y: (a.Y + b.Y) / 2} //nolint:mnd // halfway
+	split, best := 0, math.Inf(1)
+
+	for i := 1; i < len(run)-1; i++ {
+		p := run[i]
+		if offSegment(p, a, b) < farthest-rounding {
+			continue
+		}
+
+		off := math.Hypot(p.X-middle.X, p.Y-middle.Y)
+		if off < best-rounding || off <= best+rounding && cmp.Or(cmp.Compare(p.X, run[split].X),
+			cmp.Compare(p.Y, run[split].Y)) < 0 {
+			split, best = i, off
+		}
+	}
+
+	return straighten(straighten(kept, run[:split+1]), run[split:])
 }
 
 // sameShape reports whether two shapes of as many points follow the same outline, in either direction. A
@@ -173,8 +209,8 @@ func near(a, b Point, within float64) bool {
 	return math.Hypot(a.X-b.X, a.Y-b.Y) <= within+rounding
 }
 
-// onSegment reports whether p is within the given distance of the straight line from a to b.
-func onSegment(p, a, b Point, within float64) bool {
+// offSegment returns how far p is from the straight line from a to b.
+func offSegment(p, a, b Point) float64 {
 	dx, dy := b.X-a.X, b.Y-a.Y
 
 	var along float64
@@ -182,8 +218,11 @@ func onSegment(p, a, b Point, within float64) bool {
 		along = min(1, max(0, ((p.X-a.X)*dx+(p.Y-a.Y)*dy)/squared))
 	}
 
-	return near(p, Point{X: a.X + along*dx, Y: a.Y + along*dy}, within)
+	return math.Hypot(p.X-a.X-along*dx, p.Y-a.Y-along*dy)
 }
+
+// onSegment reports whether p is within the given distance of the straight line from a to b.
+func onSegment(p, a, b Point, within float64) bool { return offSegment(p, a, b) <= within+rounding }
 
 func endPoint(lines []PaintedShape, end int) Point {
 	shape := lines[end/endsPerLine].Shape

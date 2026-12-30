@@ -289,3 +289,15 @@ func TestDrawSameOutlineFromElsewhere(t *testing.T) {
 		})
 	}
 }
+
+// Without joining, two copies of a line can't pass for one that goes there and back.
+func TestDrawDuplicateWithSlightBends(t *testing.T) {
+	t.Parallel()
+
+	art := svgFile(`<polyline fill="none" stroke="black" points="1,1 11,1.002 21,1.002 31,1"/>` +
+		`<polyline fill="none" stroke="black" points="31,1 21,1.002 11,1.002 1,1"/>`)
+	got := runWithFiles(t, "draw "+artFile+" -p gel --no-join --dry-run", artFiles(art))
+
+	require.Equal(t, 0, got.Code, got.Stderr)
+	assert.Contains(t, got.Stdout, "\nDropped       1 duplicates\n")
+}
