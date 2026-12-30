@@ -109,6 +109,14 @@ func unique[T any](items []T, shapeOf func(T) Shape) []T {
 	return kept
 }
 
+// Shared returns how many of the shapes are identical to one of the others, in either direction.
+func Shared(others, shapes []Shape) int {
+	itself := func(s Shape) Shape { return s }
+	others, shapes = unique(others, itself), unique(shapes, itself)
+
+	return len(others) + len(shapes) - len(unique(slices.Concat(others, shapes), itself))
+}
+
 // sharp is how far off the line between its neighbors a point must be to be on no straight run.
 const sharp = 2 * identical
 

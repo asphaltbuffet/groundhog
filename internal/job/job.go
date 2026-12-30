@@ -40,6 +40,9 @@ type Pass struct {
 	Repeat int // how often each shape is done before the next one begins
 	Shapes []Shape
 
+	Selects string // what chose the shapes, such as a color; "" for every shape
+	Layers  int    // how many layers share the name that chose them; 0 if no layer did
+
 	Cleanup Cleanup // how the shapes were made from the artwork's
 }
 
@@ -61,12 +64,16 @@ type Job struct {
 	Mat       Mat
 	Placement Placement
 	Passes    []Pass // in order, with their shapes where they go on the mat
+
+	// LeftOut are the artwork's shapes that no pass has, where they would be. The tool doesn't follow them.
+	LeftOut []Shape
 }
 
 // New returns a job that draws or cuts the passes' shapes at the given placement. The artwork is every
-// visible shape, whether or not a pass has it: its bounding box is what the placement goes by. It is an
+// visible shape, whether or not a pass has it: its bounding box is what the placement goes by. Those that
+// no pass has are given as left out, and are placed and copied too, but need not fit. It is an
 // error if any movement would leave the mat's cutting area, or if there is nothing to move along.
-func New(mat Mat, placement Placement, artwork []Shape, passes []Pass) (Job, error) {
+func New(mat Mat, placement Placement, artwork []Shape, passes []Pass, leftOut []Shape) (Job, error) {
 	job := Job{Mat: mat, Placement: placement}
 
 	place, size := placement.mapping(artwork)
@@ -79,6 +86,10 @@ func New(mat Mat, placement Placement, artwork []Shape, passes []Pass) (Job, err
 
 		pass.Shapes = shapes
 		job.Passes = append(job.Passes, pass)
+	}
+
+	for _, shape := range leftOut {
+		job.LeftOut = append(job.LeftOut, place.apply(shape))
 	}
 
 	lo, hi := job.bounds()
@@ -100,6 +111,8 @@ func New(mat Mat, placement Placement, artwork []Shape, passes []Pass) (Job, err
 	for i := range job.Passes {
 		job.Passes[i].Shapes = copies(job.Passes[i].Shapes, columns, rows, step)
 	}
+
+	job.LeftOut = copies(job.LeftOut, columns, rows, step)
 
 	return job, nil
 }

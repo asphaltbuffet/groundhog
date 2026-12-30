@@ -111,10 +111,15 @@ func layers(root roxmltree.Node) map[string]*Layer {
 			continue
 		}
 
+		own := id
+		if strings.HasPrefix(id, givenID) {
+			own = ""
+		}
+
 		if name := layerName(node); name != "" {
-			byID[id] = &Layer{Name: name, Inkscape: true}
+			byID[id] = &Layer{Name: name, Inkscape: true, ID: own}
 		} else {
-			byID[id] = &Layer{Name: id, Inkscape: false}
+			byID[id] = &Layer{Name: id, Inkscape: false, ID: own}
 		}
 	}
 

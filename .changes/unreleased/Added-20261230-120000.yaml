@@ -1,0 +1,5 @@
+kind: Added
+body: '`draw --pass SHAPES=PRESET` draws the shapes of each color or layer in a pass with its own settings'
+time: 2026-12-30T12:00:00.000000000-05:00
+custom:
+    Issue: '#54'

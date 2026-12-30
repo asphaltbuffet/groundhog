@@ -33,7 +33,7 @@ func TestRunSendsALongStrokeWithoutWaiting(t *testing.T) {
 
 	long, err := job.New(mat, job.Placement{}, []job.Shape{wave}, []job.Pass{{
 		Tool: job.Pen(), Force: 10, Speed: 10, Repeat: 2, Shapes: []job.Shape{wave},
-	}})
+	}}, nil)
 	require.NoError(t, err)
 
 	machine := cuttertest.WithPen()
