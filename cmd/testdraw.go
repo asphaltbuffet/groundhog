@@ -46,6 +46,76 @@ func (in *penInput) bind(b *sealeye.Binder, moved string, presetRequired bool) {
 	in.Run.bind(b)
 }
 
+// numberFlag reads a finite number.
+type numberFlag struct {
+	value float64
+	given bool
+}
+
+func (n *numberFlag) UnmarshalText(text []byte) error {
+	value, err := strconv.ParseFloat(string(text), 64)
+	if err != nil || !isFinite(value) {
+		return errors.New("must be a number")
+	}
+
+	*n = numberFlag{value: value + 0, given: true}
+
+	return nil
+}
+
+// maxScale keeps a slip of the keyboard from asking for more points than memory holds.
+const maxScale = 100
+
+// scaleFlag reads how many times as large the artwork gets.
+type scaleFlag struct{ numberFlag }
+
+func (s *scaleFlag) UnmarshalText(text []byte) error {
+	if err := s.numberFlag.UnmarshalText(text); err != nil || s.value <= 0 || s.value > maxScale {
+		return fmt.Errorf("must be a number above 0 and at most %d", maxScale)
+	}
+
+	return nil
+}
+
+func (s scaleFlag) factor() float64 {
+	if !s.given {
+		return 1
+	}
+
+	return s.value
+}
+
+// maxCopies is far more than fit on a mat. Without it, copies of a shape with no size would have no end.
+const maxCopies = 1000
+
+// copiesFlag reads copies such as 3x2: columns by rows.
+type copiesFlag struct{ columns, rows int }
+
+func (c *copiesFlag) UnmarshalText(text []byte) error {
+	columns, rows, _ := strings.Cut(string(text), "x")
+	x, errX := strconv.Atoi(columns)
+	y, errY := strconv.Atoi(rows)
+
+	if errX != nil || errY != nil || min(x, y) < 1 || max(x, y) > maxCopies {
+		return fmt.Errorf("must be columns by rows, such as 3x2, with from 1 to %d of each", maxCopies)
+	}
+
+	*c = copiesFlag{columns: x, rows: y}
+
+	return nil
+}
+
+// gapFlag reads the millimeters between copies.
+type gapFlag struct{ numberFlag }
+
+func (g *gapFlag) UnmarshalText(text []byte) error {
+	if err := g.numberFlag.UnmarshalText(text); err != nil || g.value < 0 {
+		return errors.New("must be a number of millimeters, 0 or more")
+	}
+
+	return nil
+}
+
 // offsetFlag reads an offset such as 20,35.5: millimeters across and down.
 type offsetFlag struct {
 	at    job.Point
@@ -128,7 +198,9 @@ checks the job and shows the summary, which needs no cutter.
 		},
 		Input: func(b *sealeye.Binder, in *penInput) { in.bind(b, "the test drawing", true) },
 		Run: func(ctx context.Context, streams *sealeye.IO, in penInput) (*JobSummary, error) {
-			testJob, err := newPenJob(streams, in, "a test drawing", job.Pass{Shapes: job.SampleShapes()})
+			sample := job.SampleShapes()
+
+			testJob, err := newPenJob(streams, in, "a test drawing", job.Placement{}, sample, job.Pass{Shapes: sample})
 			if err != nil {
 				return nil, err
 			}

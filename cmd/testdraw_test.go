@@ -62,6 +62,7 @@ func TestTestDrawJSON(t *testing.T) {
 			"shapes": 2, "length_mm": 58.81
 		}],
 		"mat": "12x12",
+		"scale": 1, "rotate_deg": 0, "copies": {"columns": 1, "rows": 1}, "gap_mm": 0,
 		"offset_mm": {"across": 0, "down": 0},
 		"size_mm": {"width": 10, "height": 10},
 		"skipped": {"hidden": 0, "unpainted": 0},

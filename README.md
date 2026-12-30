@@ -41,7 +41,8 @@ anything moves.
 <summary>How it treats your artwork</summary>
 
 - Every visible outline is drawn, whether it is stroked, filled or both.
-- The page's top-left corner is that of the cutting area, unless `--offset` moves the artwork.
+- The page's top-left corner is that of the cutting area. `--scale` and `--rotate` keep the artwork's top-left
+  corner in place, `--offset` moves it, and `--copies 3x2 --gap 5` repeats it in columns and rows.
 - Text, clipping, masks and filters stop the job, and every problem is listed with its fix.
 - Embedded images are left out, with a warning.
 - A file without a physical size is read at 96 px per inch, with a warning that shows the size.
