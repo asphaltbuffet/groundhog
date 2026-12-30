@@ -1,0 +1,5 @@
+kind: Added
+body: '`draw` tidies a job: open lines that meet are joined (unless `--no-join`), duplicate shapes are drawn once, and inner shapes come before the ones around them'
+time: 2026-12-29T12:00:00-05:00
+custom:
+    Issue: '#51'

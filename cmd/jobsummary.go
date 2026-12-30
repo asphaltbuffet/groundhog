@@ -24,6 +24,9 @@ type JobSummary struct {
 	Offset           Offset           `json:"offset_mm"`
 	Size             Size             `json:"size_mm"`
 	Skipped          Skipped          `json:"skipped"`           // what of the artwork is left out
+	Joined           Joined           `json:"joined"`            // the open lines that were joined
+	JoiningOff       bool             `json:"joining_off"`       // by --no-join
+	Dropped          int              `json:"dropped"`           // duplicate shapes that are left out
 	Tools            []Tool           `json:"tools,omitempty"`   // what the holders have; not known in a dry run
 	StartingPosition string           `json:"starting_position"` // what the user must know about it
 	Warnings         sealeye.Warnings `json:"warnings"`
@@ -61,6 +64,12 @@ func (s Skipped) text() string {
 	return strings.Join(parts, ", ")
 }
 
+// Joined counts the lines that were joined, and the shapes that they became.
+type Joined struct {
+	Lines int `json:"lines"`
+	Into  int `json:"into"`
+}
+
 // Offset is how far a job is moved from the top-left corner of the cutting area.
 type Offset struct {
 	Across float64 `json:"across"`
@@ -83,13 +92,20 @@ func newJobSummary(j job.Job) JobSummary {
 		StartingPosition: strings.ReplaceAll(startingPosition, "\n", " "),
 	}
 
+	var cleanup job.Cleanup
+
 	for _, pass := range j.Passes {
+		cleanup.Add(pass.Cleanup)
+
 		summary.Passes = append(summary.Passes, PassSummary{
 			Preset: pass.Preset, Tool: pass.Tool.Name, Holder: pass.Tool.Holder,
 			Force: pass.Force, Speed: pass.Speed, Repeat: pass.Repeat,
 			Shapes: len(pass.Shapes), Length: roundLength(pass.Length()),
 		})
 	}
+
+	summary.Joined = Joined{Lines: cleanup.Joined, Into: cleanup.Into}
+	summary.JoiningOff, summary.Dropped = cleanup.NoJoin, cleanup.Dropped
 
 	return summary
 }
@@ -127,6 +143,18 @@ func (s JobSummary) WriteText(w io.Writer) error {
 
 	if skipped := s.Skipped.text(); skipped != "" {
 		line("Skipped", "%s", skipped)
+	}
+
+	if s.Joined.Lines > 0 {
+		line("Joined", "%d lines into %d", s.Joined.Lines, s.Joined.Into)
+	}
+
+	if s.JoiningOff {
+		line("Joining", "off, so separate lines can't be recognized as containing anything")
+	}
+
+	if s.Dropped > 0 {
+		line("Dropped", "%d duplicates", s.Dropped)
 	}
 
 	for _, tool := range s.Tools {

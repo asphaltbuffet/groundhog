@@ -39,6 +39,8 @@ type Pass struct {
 	Speed  int // cm/s
 	Repeat int // how often each shape is done before the next one begins
 	Shapes []Shape
+
+	Cleanup Cleanup // how the shapes were made from the artwork's
 }
 
 // Length returns how long the pass's shapes are together, each counted once.

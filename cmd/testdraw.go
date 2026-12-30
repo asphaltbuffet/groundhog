@@ -128,7 +128,7 @@ checks the job and shows the summary, which needs no cutter.
 		},
 		Input: func(b *sealeye.Binder, in *penInput) { in.bind(b, "the test drawing", true) },
 		Run: func(ctx context.Context, streams *sealeye.IO, in penInput) (*JobSummary, error) {
-			testJob, err := newPenJob(streams, in, "a test drawing", job.SampleShapes())
+			testJob, err := newPenJob(streams, in, "a test drawing", job.Pass{Shapes: job.SampleShapes()})
 			if err != nil {
 				return nil, err
 			}
