@@ -86,7 +86,7 @@ func (c Config) initPreset(
 
 	switch {
 	case errors.Is(err, fs.ErrNotExist) && !present:
-		if err = writeFile(files, target, text); err != nil {
+		if err = addFile(files, target, text); err != nil {
 			return err
 		}
 
@@ -111,16 +111,27 @@ func (c Config) initPreset(
 	return nil
 }
 
+// addFile creates a file that wasn't there.
+func addFile(files WritableFiles, path string, data []byte) error {
+	err := writeFile(files, path, data)
+	// A partly written preset would be taken for the user's own the next time.
+	if _, statErr := files.Stat(path); err != nil && statErr == nil {
+		err = errors.Join(err, files.Remove(path))
+	}
+
+	return err
+}
+
+// writeFile creates or replaces a file. If writing fails, part of it may be there.
 func writeFile(files WritableFiles, path string, data []byte) error {
 	file, err := files.Create(path, filePerm)
 	if err != nil {
-		return fmt.Errorf("adding a preset: %w", err)
+		return fmt.Errorf("creating %s: %w", path, err)
 	}
 
 	_, err = file.Write(data)
 	if err = errors.Join(err, file.Close()); err != nil {
-		// A partly written preset would be taken for the user's own the next time.
-		return fmt.Errorf("writing %s: %w", path, errors.Join(err, files.Remove(path)))
+		return fmt.Errorf("writing %s: %w", path, err)
 	}
 
 	return nil

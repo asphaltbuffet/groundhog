@@ -114,12 +114,15 @@ is left out, and its problems.
 			}
 
 			drawJob, err := newPenJob(streams, in.penInput, "draw", placement, art.Outlines(), requests,
-				artwork.Artwork{Shapes: leftOut}.Outlines())
+				artwork.Artwork{Shapes: leftOut}.Outlines(), savedCorrection)
 			if err != nil {
 				return nil, err
 			}
 
-			summary, err := runner.run(ctx, streams, drawJob, art, leftOut, in.Run)
+			described := newJobSummary(drawJob)
+			addArtwork(&described, art, leftOut)
+
+			summary, err := runner.run(ctx, streams, drawJob, described, in.Run)
 			if summary == nil {
 				return nil, err // a nil *JobSummary would not be a nil result
 			}
@@ -222,12 +225,21 @@ type passRequest struct {
 	pass      job.Pass
 }
 
+// correctionUse says whether a job gets the saved scale correction. Only the calibration drawing, which
+// measures the error, does without.
+type correctionUse bool
+
+const (
+	savedCorrection correctionUse = true
+	noCorrection    correctionUse = false
+)
+
 // newPenJob builds a job that draws each request's shapes in a pass of its own, with the settings of the
 // user's preset, config and flags. The purpose is named if a preset is for a blade. The artwork is what the
 // placement goes by.
 func newPenJob(
 	streams *sealeye.IO, in penInput, purpose string, placement job.Placement, art []job.Shape,
-	requests []passRequest, leftOut []job.Shape,
+	requests []passRequest, leftOut []job.Shape, use correctionUse,
 ) (job.Job, error) {
 	settings, err := config.Load(streams.Files, streams.Getenv)
 	if err != nil {
@@ -261,5 +273,12 @@ func newPenJob(
 
 	placement.Offset = in.Offset.at
 
-	return job.New(mat, placement, art, passes, leftOut)
+	var correction job.Correction
+	if use == savedCorrection {
+		if correction, err = settings.LoadCorrection(streams.Files); err != nil {
+			return job.Job{}, err
+		}
+	}
+
+	return job.New(mat, placement, correction, art, passes, leftOut)
 }
