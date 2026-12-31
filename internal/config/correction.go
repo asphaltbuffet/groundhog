@@ -31,6 +31,14 @@ func (c Config) LoadCorrection(files Files) (job.Correction, error) {
 		return job.Correction{}, fmt.Errorf("reading the correction: %w", err)
 	}
 
+	// The last thing written is a newline, so without one the file may be cut short, and a factor with it.
+	if !strings.HasSuffix(text, "\n") {
+		return job.Correction{}, fmt.Errorf(
+			"%s: the file doesn't end with a newline, so it may be cut short; fix it, or run 'groundhog calibrate' again",
+			path,
+		)
+	}
+
 	t, err := parse(text)
 	if err != nil {
 		return job.Correction{}, fmt.Errorf("%s: %w", path, err)

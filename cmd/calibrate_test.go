@@ -264,8 +264,10 @@ func TestBrokenCorrection(t *testing.T) {
 
 	tests := map[string]struct{ text, want string }{
 		"missing": {"across = 1\n", "down is missing"},
-		"too far": {"across = 2\ndown = 1\n", "across must be"},
-		"unknown": {"across = 1\ndown = 1\nx = 1\n", `unknown key "x"`},
+		// It may have been 1.052632.
+		"cut short": {"across = 1.005025\ndown = 1", "may be cut short"},
+		"too far":   {"across = 2\ndown = 1\n", "across must be"},
+		"unknown":   {"across = 1\ndown = 1\nx = 1\n", `unknown key "x"`},
 	}
 
 	for name, test := range tests {
