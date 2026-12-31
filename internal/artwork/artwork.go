@@ -15,6 +15,9 @@ type Artwork struct {
 	// Shapes are everything visible, where it is on the page.
 	Shapes []Shape
 
+	// LayerNames are the names of the file's Inkscape layers, those without a visible shape too.
+	LayerNames map[string]bool
+
 	// Width and Height are the size of the page.
 	Width, Height float64
 
@@ -46,6 +49,7 @@ type Shape struct {
 type Layer struct {
 	Name     string // its Inkscape layer name, or else its id
 	Inkscape bool   // the name is that of an Inkscape layer
+	ID       string // the group's own id, or "" without one
 }
 
 // Outlines returns where the shapes are.
@@ -58,18 +62,9 @@ func (a Artwork) Outlines() []job.Shape {
 	return outlines
 }
 
-// Painted returns the shapes for a job to tidy. A shape's layer is its innermost Inkscape layer, or
-// without one the innermost group that has a name.
-func (a Artwork) Painted() []job.PaintedShape {
-	painted := make([]job.PaintedShape, 0, len(a.Shapes))
-	for _, shape := range a.Shapes {
-		painted = append(painted, job.PaintedShape{Shape: shape.Outline, Color: shape.Color, Layer: shape.layer()})
-	}
-
-	return painted
-}
-
-func (s Shape) layer() *Layer {
+// Layer returns the layer that a shape counts as being in: its innermost Inkscape layer, or without one
+// the innermost group that has a name. It is nil for a shape in none.
+func (s Shape) Layer() *Layer {
 	for _, layer := range slices.Backward(s.Layers) {
 		if layer.Inkscape {
 			return layer
@@ -81,6 +76,16 @@ func (s Shape) layer() *Layer {
 	}
 
 	return s.Layers[len(s.Layers)-1]
+}
+
+// Painted returns the shapes for a job to tidy, each with its [Shape.Layer].
+func (a Artwork) Painted() []job.PaintedShape {
+	painted := make([]job.PaintedShape, 0, len(a.Shapes))
+	for _, shape := range a.Shapes {
+		painted = append(painted, job.PaintedShape{Shape: shape.Outline, Color: shape.Color, Layer: shape.Layer()})
+	}
+
+	return painted
 }
 
 // Extent returns the width and height of what the shapes cover together.

@@ -17,15 +17,12 @@ const (
 )
 
 // nameLayers gives an id to every Inkscape layer that has none, because the library only tells groups apart
-// by their ids. It returns the document to use.
-func nameLayers(doc *roxmltree.Document, text string) (*roxmltree.Document, error) {
+// by their ids. It returns the document to use, and the ids that it gave.
+func nameLayers(doc *roxmltree.Document, text string) (*roxmltree.Document, map[string]bool, error) {
 	var at []idPlace
 
-	// A style sheet may select by id, so one that is added could change what is shown.
-	for node := range doc.RootElement().Descendants() {
-		if node.IsElement() && node.TagName().Name() == styleName {
-			return doc, nil
-		}
+	if selectsByID(doc.RootElement()) {
+		return doc, nil, nil
 	}
 
 	for node := range doc.RootElement().Descendants() {
@@ -36,13 +33,14 @@ func nameLayers(doc *roxmltree.Document, text string) (*roxmltree.Document, erro
 	}
 
 	if len(at) == 0 {
-		return doc, nil
+		return doc, nil, nil
 	}
 
 	var (
 		named   strings.Builder
 		done, n int
 		taken   = ids(doc.RootElement())
+		given   = map[string]bool{}
 	)
 
 	for _, place := range at {
@@ -59,13 +57,41 @@ func nameLayers(doc *roxmltree.Document, text string) (*roxmltree.Document, erro
 
 		named.WriteString(text[done:pos])
 		fmt.Fprintf(&named, format, givenID, n)
+		given[givenID+strconv.Itoa(n)] = true
 		done = pos
 		n++
 	}
 
 	named.WriteString(text[done:])
 
-	return parseText(named.String())
+	doc, err := parseText(named.String())
+
+	return doc, given, err
+}
+
+// selectsByID reports whether a style sheet could select an id that groundhog adds, which could change what
+// is shown. It can with an attribute selector, with an escape that hides one, or by naming the id.
+func selectsByID(root roxmltree.Node) bool {
+	for style := range root.Descendants() {
+		if !style.IsElement() || style.TagName().Name() != styleName {
+			continue
+		}
+
+		var sheet strings.Builder
+
+		for node := range style.Descendants() {
+			if node.IsText() {
+				text, _ := node.Text()
+				sheet.WriteString(text)
+			}
+		}
+
+		if strings.ContainsAny(sheet.String(), `[\`) || strings.Contains(sheet.String(), givenID) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // ids returns the ids that the file has.
@@ -97,8 +123,8 @@ func placeForID(node roxmltree.Node) idPlace {
 	return idPlace{pos: node.Range().Start, empty: false}
 }
 
-// layers returns the named groups of a file by their ids.
-func layers(root roxmltree.Node) map[string]*Layer {
+// layers returns the named groups of a file by their ids. Those that groundhog gave are not the groups' own.
+func layers(root roxmltree.Node, given map[string]bool) map[string]*Layer {
 	byID := map[string]*Layer{}
 
 	for node := range root.Descendants() {
@@ -111,10 +137,15 @@ func layers(root roxmltree.Node) map[string]*Layer {
 			continue
 		}
 
+		own := id
+		if given[id] {
+			own = ""
+		}
+
 		if name := layerName(node); name != "" {
-			byID[id] = &Layer{Name: name, Inkscape: true}
+			byID[id] = &Layer{Name: name, Inkscape: true, ID: own}
 		} else {
-			byID[id] = &Layer{Name: id, Inkscape: false}
+			byID[id] = &Layer{Name: id, Inkscape: false, ID: own}
 		}
 	}
 
@@ -134,6 +165,21 @@ func layers(root roxmltree.Node) map[string]*Layer {
 	}
 
 	return byID
+}
+
+// layerNames returns the names of all Inkscape layers, hidden ones too.
+func layerNames(root roxmltree.Node) map[string]bool {
+	names := map[string]bool{}
+
+	for node := range root.Descendants() {
+		if node.IsElement() && node.TagName().Name() == "g" {
+			if name := layerName(node); name != "" {
+				names[name] = true
+			}
+		}
+	}
+
+	return names
 }
 
 // layerName returns the name of an Inkscape layer, or "" for anything else.

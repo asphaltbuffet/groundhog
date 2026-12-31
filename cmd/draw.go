@@ -22,6 +22,7 @@ type drawInput struct {
 	penInput
 
 	File   string
+	Passes []passFlag
 	NoJoin bool
 	Rotate numberFlag
 	Scale  scaleFlag
@@ -40,7 +41,8 @@ where it is on the page. The page's top-left corner is that of the cutting area.
 
 --scale makes the artwork larger or smaller, and --rotate turns it clockwise. Both keep the top-left corner
 of the box around everything visible where it is. --offset then moves it. --copies 3x2 draws it in 3 columns
-and 2 rows, --gap millimeters apart, finishing one copy before the next.
+and 2 rows, --gap millimeters apart, finishing one copy before the next. With --pass, each pass
+finishes on every copy before the next pass begins.
 
 Open lines whose ends meet within 0.05 mm are drawn as one if they have the same color and layer, unless
 three or more ends meet there, or --no-join turns this off. Identical shapes, even if drawn the other way
@@ -52,7 +54,13 @@ images are left out.
 It checks the cutter, shows a summary of the job, and asks before anything moves. With --dry-run it only
 checks the job and shows the summary, which needs no cutter.
 
-With --dry-run and no --preset, it lists what the file holds instead: its size, colors and layers, how much
+--pass SHAPES=PRESET[,SETTING=N...], instead of --preset, draws the shapes of one color or layer with a
+preset of their own; repeat it for more passes, which run in the order given. SHAPES is a CSS color name, a
+hex color or layer:NAME, with "=" in a name written "\=", and a "\" just before an "=" written "\\". A shape's color is its stroke's, or else its fill's.
+A layer includes everything nested in it, and can be an Inkscape layer's name or a group's id. SETTING is
+force, speed or repeat. Shapes that no pass selects are left out, and faint gray in the picture.
+
+With --dry-run and neither --preset nor --pass, it lists what the file holds instead: its size, colors and layers, how much
 is left out, and its problems.
 
 ` + pictureHelp + `
@@ -61,19 +69,22 @@ is left out, and its problems.
 		Examples: []string{
 			"draw card.svg --dry-run",
 			"draw card.svg --preset pen --dry-run",
+			"draw card.svg --pass red=pen --pass layer:Outline=pen,force=12",
 			"draw card.svg --preset pen --offset 20,35.5",
 			"draw card.svg --preset pen --copies 3x2 --gap 5",
 		},
 		Input: func(b *sealeye.Binder, in *drawInput) {
 			b.Form(sealeye.Arg(&in.File, "file", sealeye.NotEmpty()).Help("the SVG to draw").Files())
 			in.bind(b, "the artwork", false)
+			b.Flag(&in.Passes, "pass", "", "a pass over the shapes of one color or layer; repeat for more").
+				Placeholder("SHAPES=PRESET")
 			b.Flag(&in.Rotate, "rotate", "", "turn the artwork clockwise").Placeholder("DEG")
 			b.Flag(&in.Scale, "scale", "", "make the artwork this many times as large").Placeholder("FACTOR")
 			b.Flag(&in.Copies, "copies", "", "this many copies across and down").Placeholder("CxR")
 			b.Flag(&in.Gap, "gap", "", "the millimeters between copies").Placeholder("MM")
 			b.Flag(&in.NoJoin, "no-join", "", "don't join open lines that meet")
 		},
-		Validate: func(in *drawInput) error { return in.checkPreset() },
+		Validate: func(in *drawInput) error { return in.checkPasses() },
 		Run: func(ctx context.Context, streams *sealeye.IO, in drawInput) (textResult, error) {
 			if sameFile(streams.Files, in.File, in.Run.Picture) {
 				return nil, errors.New("--picture would replace the artwork; give it another file")
@@ -84,7 +95,7 @@ is left out, and its problems.
 				return nil, err
 			}
 
-			if in.Preset == "" {
+			if in.Preset == "" && len(in.Passes) == 0 {
 				return newArtworkList(art), nil
 			}
 
@@ -97,12 +108,18 @@ is left out, and its problems.
 				Columns: in.Copies.columns, Rows: in.Copies.rows, Gap: in.Gap.value,
 			}
 
-			drawJob, err := newPenJob(streams, in.penInput, "draw", placement, art.Outlines(), tidy(art, in.NoJoin))
+			requests, leftOut, err := in.requests(&art)
 			if err != nil {
 				return nil, err
 			}
 
-			summary, err := runner.run(ctx, streams, drawJob, art, in.Run)
+			drawJob, err := newPenJob(streams, in.penInput, "draw", placement, art.Outlines(), requests,
+				artwork.Artwork{Shapes: leftOut}.Outlines())
+			if err != nil {
+				return nil, err
+			}
+
+			summary, err := runner.run(ctx, streams, drawJob, art, leftOut, in.Run)
 			if summary == nil {
 				return nil, err // a nil *JobSummary would not be a nil result
 			}
@@ -112,9 +129,9 @@ is left out, and its problems.
 	}
 }
 
-// tidy returns a pass with the artwork's shapes, joined, without duplicates and in order.
-func tidy(art artwork.Artwork, noJoin bool) job.Pass {
-	shapes, cleanup := job.Tidy(art.Painted(), noJoin)
+// tidy returns a pass with the shapes, joined, without duplicates and in order.
+func tidy(painted []job.PaintedShape, noJoin bool) job.Pass {
+	shapes, cleanup := job.Tidy(painted, noJoin)
 
 	return job.Pass{Shapes: shapes, Cleanup: cleanup}
 }
@@ -122,20 +139,32 @@ func tidy(art artwork.Artwork, noJoin bool) job.Pass {
 // textResult is a result of draw: a job's summary, or without a preset what the artwork holds.
 type textResult interface{ WriteText(w io.Writer) error }
 
-// checkPreset refuses what needs a preset without one. Only a dry run can do without.
-func (in *drawInput) checkPreset() error {
+// checkPasses refuses what needs a preset or passes without either, and what --pass can't be combined with.
+// Only a dry run can do without both.
+func (in *drawInput) checkPasses() error {
+	o := in.Overrides
+	overridden := o.Force != nil || o.Speed != nil || o.Repeat != nil
+
+	if len(in.Passes) > 0 {
+		if in.Preset != "" || overridden {
+			return errors.New("--pass can't be combined with --preset, --force, --speed or --repeat; " +
+				"put the settings inside it, as in --pass red=NAME,force=12")
+		}
+
+		return nil
+	}
+
 	if in.Preset != "" {
 		return nil
 	}
 
 	if !in.Run.DryRun {
-		return errors.New("--preset is required, except with --dry-run")
+		return errors.New("--preset or --pass is required, except with --dry-run")
 	}
 
-	o := in.Overrides
-	if o.Force != nil || o.Speed != nil || o.Repeat != nil || in.Offset.given || in.Mat != "" ||
+	if overridden || in.Offset.given || in.Mat != "" ||
 		in.Run.Picture != "" || in.NoJoin || in.Rotate.given || in.Scale.given || in.Copies.columns > 0 || in.Gap.given {
-		return errors.New("without --preset there is no job, so only the file is listed; " +
+		return errors.New("without --preset or --pass there is no job, so only the file is listed; " +
 			"--force, --speed, --repeat, --offset, --rotate, --scale, --copies, --gap, --mat, --picture " +
 			"and --no-join need one")
 	}
@@ -186,36 +215,51 @@ func checkArtwork(art artwork.Artwork, path string) error {
 	return fmt.Errorf("%s can't be drawn:\n  %s", printable(path), strings.Join(art.Problems, "\n  "))
 }
 
-// newPenJob builds a job of one pass that draws the given shapes, with the settings of the user's preset,
-// config and flags. The purpose is named if the preset is for a blade. The artwork is what the placement goes by.
+// passRequest is what one pass of a job is made from: the preset and settings to use, and the shapes.
+type passRequest struct {
+	preset    string
+	overrides overrides
+	pass      job.Pass
+}
+
+// newPenJob builds a job that draws each request's shapes in a pass of its own, with the settings of the
+// user's preset, config and flags. The purpose is named if a preset is for a blade. The artwork is what the
+// placement goes by.
 func newPenJob(
-	streams *sealeye.IO, in penInput, purpose string, placement job.Placement, art []job.Shape, pass job.Pass,
+	streams *sealeye.IO, in penInput, purpose string, placement job.Placement, art []job.Shape,
+	requests []passRequest, leftOut []job.Shape,
 ) (job.Job, error) {
 	settings, err := config.Load(streams.Files, streams.Getenv)
 	if err != nil {
 		return job.Job{}, err
 	}
 
-	preset, err := findPreset(streams.Files, settings, in.Preset)
-	if err != nil {
-		return job.Job{}, err
-	}
+	passes := make([]job.Pass, 0, len(requests))
 
-	if preset.HasBlade() {
-		return job.Job{}, fmt.Errorf("the preset %q is for a blade; %s needs one for a pen", preset.Name, purpose)
-	}
+	for _, request := range requests {
+		preset, findErr := findPreset(streams.Files, settings, request.preset)
+		if findErr != nil {
+			return job.Job{}, findErr
+		}
 
-	preset = in.Overrides.apply(preset)
+		if preset.HasBlade() {
+			return job.Job{}, fmt.Errorf("the preset %q is for a blade; %s needs one for a pen", preset.Name, purpose)
+		}
+
+		preset = request.overrides.apply(preset)
+
+		pass := request.pass
+		pass.Preset, pass.Tool = preset.Name, job.Pen()
+		pass.Force, pass.Speed, pass.Repeat = preset.Force, preset.Speed, preset.Repeat
+		passes = append(passes, pass)
+	}
 
 	mat, err := findMat(settings, in.Mat)
 	if err != nil {
 		return job.Job{}, err
 	}
 
-	pass.Preset, pass.Tool = preset.Name, job.Pen()
-	pass.Force, pass.Speed, pass.Repeat = preset.Force, preset.Speed, preset.Repeat
-
 	placement.Offset = in.Offset.at
 
-	return job.New(mat, placement, art, []job.Pass{pass})
+	return job.New(mat, placement, art, passes, leftOut)
 }

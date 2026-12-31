@@ -16,25 +16,24 @@ import (
 const pictureHelp = `--picture saves an SVG of the mat's cutting area with the job on it, at real size, with or without --dry-run.`
 
 // jobPicture returns an SVG at real size that shows where the job's shapes go on the mat's cutting area,
-// with a legend of the passes below it. One unit of the SVG is a millimeter.
+// with a legend of the passes below it. Shapes that no pass selects are faint gray. One unit of the SVG is a millimeter.
 func jobPicture(j job.Job) string {
 	const (
-		legendRow  = 8.0 // the height of one pass's line in the legend
-		swatchDown = 2.0 // from the top of that line to the top of the color's rectangle
-		textDown   = 6.0 // and to the baseline of the text
-		firstHue   = 210 // blue
-		hueStep    = 137 // the golden angle, which keeps the hues of neighboring passes far apart
-		fullCircle = 360
+		legendRow    = 8.0 // the height of one pass's line in the legend
+		swatchDown   = 2.0 // from the top of that line to the top of the color's rectangle
+		textDown     = 6.0 // and to the baseline of the text
+		firstHue     = 210 // blue
+		hueStep      = 137 // the golden angle, which keeps the hues of neighboring passes far apart
+		fullCircle   = 360
+		leftOutColor = "#ddd" // faint gray
 	)
 
 	var shapes, legend strings.Builder
 
-	for i, pass := range j.Passes {
-		color := fmt.Sprintf("hsl(%d, 80%%, 40%%)", (firstHue+i*hueStep)%fullCircle)
-
+	group := func(color string, outlines []job.Shape) {
 		fmt.Fprintf(&shapes, "<g fill=\"none\" stroke=\"%s\" stroke-width=\"0.3\">\n", color)
 
-		for _, shape := range pass.Shapes {
+		for _, shape := range outlines {
 			points := make([]string, 0, len(shape))
 			for _, p := range shape {
 				points = append(points, decimal(roundLength(p.X))+","+decimal(roundLength(p.Y)))
@@ -44,6 +43,17 @@ func jobPicture(j job.Job) string {
 		}
 
 		shapes.WriteString("</g>\n")
+	}
+
+	// Drawn first, so that what the tool follows is on top.
+	if len(j.LeftOut) > 0 {
+		group(leftOutColor, j.LeftOut)
+	}
+
+	for i, pass := range j.Passes {
+		color := fmt.Sprintf("hsl(%d, 80%%, 40%%)", (firstHue+i*hueStep)%fullCircle)
+
+		group(color, pass.Shapes)
 
 		top := j.Mat.Height + float64(i)*legendRow
 		fmt.Fprintf(&legend, "<rect x=\"2\" y=\"%s\" width=\"8\" height=\"4\" fill=\"%s\"/>\n",

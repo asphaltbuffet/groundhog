@@ -141,8 +141,8 @@ func TestDrawNeedsPreset(t *testing.T) {
 	t.Parallel()
 
 	for line, want := range map[string]string{
-		"draw " + artFile:                                 "--preset is required, except with --dry-run",
-		"draw " + artFile + " --yes":                      "--preset is required, except with --dry-run",
+		"draw " + artFile:                                 "--preset or --pass is required, except with --dry-run",
+		"draw " + artFile + " --yes":                      "--preset or --pass is required, except with --dry-run",
 		"draw " + artFile + " -n --force 3":               "need one",
 		"draw " + artFile + " -n --offset 1,1":            "need one",
 		"draw " + artFile + " -n --offset 0,0":            "need one",

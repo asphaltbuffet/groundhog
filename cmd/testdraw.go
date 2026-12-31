@@ -200,12 +200,14 @@ checks the job and shows the summary, which needs no cutter.
 		Run: func(ctx context.Context, streams *sealeye.IO, in penInput) (*JobSummary, error) {
 			sample := job.SampleShapes()
 
-			testJob, err := newPenJob(streams, in, "a test drawing", job.Placement{}, sample, job.Pass{Shapes: sample})
+			testJob, err := newPenJob(streams, in, "a test drawing", job.Placement{}, sample, []passRequest{
+				{preset: in.Preset, overrides: in.Overrides, pass: job.Pass{Shapes: sample}},
+			}, nil)
 			if err != nil {
 				return nil, err
 			}
 
-			return runner.run(ctx, streams, testJob, artwork.Artwork{}, in.Run)
+			return runner.run(ctx, streams, testJob, artwork.Artwork{}, nil, in.Run)
 		},
 	}
 }

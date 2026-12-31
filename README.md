@@ -116,6 +116,13 @@ the last job didn't finish cleanly, or if you aren't sure.
 Without `--preset`, `groundhog draw card.svg --dry-run` lists the file's size, colors, layers and problems
 instead.
 
+To give shapes different settings, use `--pass` in place of `--preset`, once for each color or layer. The passes
+run in the order given, and shapes that no pass selects are left out and listed:
+
+```sh
+groundhog draw card.svg --pass red=pen --pass layer:Outline=pen,force=12 --dry-run
+```
+
 Before drawing, groundhog joins open lines whose ends meet, if they have the same color and layer, so that the
 pen doesn't lift at every corner; `--no-join` turns this off. It draws identical shapes once, and draws what
 is inside a shape before the shape itself.
