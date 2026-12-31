@@ -63,7 +63,9 @@ func (p Pass) Length() float64 {
 type Job struct {
 	Mat       Mat
 	Placement Placement
-	Passes    []Pass // in order, with their shapes where they go on the mat
+	// Correction is for the cutter only. The shapes here are as intended, without it.
+	Correction Correction
+	Passes     []Pass // in order, with their shapes where they go on the mat
 
 	// LeftOut are the artwork's shapes that no pass has, where they would be. The tool doesn't follow them.
 	LeftOut []Shape
@@ -72,9 +74,12 @@ type Job struct {
 // New returns a job that draws or cuts the passes' shapes at the given placement. The artwork is every
 // visible shape, whether or not a pass has it: its bounding box is what the placement goes by. Those that
 // no pass has are given as left out, and are placed and copied too, but need not fit. It is an
-// error if any movement would leave the mat's cutting area, or if there is nothing to move along.
-func New(mat Mat, placement Placement, artwork []Shape, passes []Pass, leftOut []Shape) (Job, error) {
-	job := Job{Mat: mat, Placement: placement}
+// error if any movement, once corrected, would leave the mat's cutting area, or if there is nothing to
+// move along.
+func New(
+	mat Mat, placement Placement, correction Correction, artwork []Shape, passes []Pass, leftOut []Shape,
+) (Job, error) {
+	job := Job{Mat: mat, Placement: placement, Correction: correction}
 
 	place, size := placement.mapping(artwork)
 
@@ -131,14 +136,21 @@ func (j Job) Size() (float64, float64) {
 func (j Job) checkFit(lo, hi Point) error {
 	const rounding = 1e-6 // sums of decimal fractions aren't exact
 
+	covers := "the job covers"
+	if !j.Correction.IsNone() {
+		covers = "with the scale correction, the job covers"
+	}
+
+	lo, hi = j.Correction.Point(lo), j.Correction.Point(hi)
+
 	if lo.X >= -rounding && lo.Y >= -rounding && hi.X <= j.Mat.Width+rounding && hi.Y <= j.Mat.Height+rounding {
 		return nil
 	}
 
 	return fmt.Errorf(
-		"the job covers %.9g to %.9g mm across and %.9g to %.9g mm down, but the cutting area of the %s mat "+
+		"%s %.9g to %.9g mm across and %.9g to %.9g mm down, but the cutting area of the %s mat "+
 			"is only %g x %g mm",
-		lo.X, hi.X, lo.Y, hi.Y, j.Mat.Name, j.Mat.Width, j.Mat.Height,
+		covers, lo.X, hi.X, lo.Y, hi.Y, j.Mat.Name, j.Mat.Width, j.Mat.Height,
 	)
 }
 

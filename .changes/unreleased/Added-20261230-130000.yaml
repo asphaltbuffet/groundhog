@@ -1,0 +1,5 @@
+kind: Added
+body: '`calibrate` draws two lines, takes their measured lengths and saves a scale correction that other jobs use'
+time: 2026-12-30T13:00:00.000000000-05:00
+custom:
+    Issue: '#57'

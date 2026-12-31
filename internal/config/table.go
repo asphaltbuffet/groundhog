@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/asphaltbuffet/groundhog/internal/job"
 )
 
 const tenthsPerMM = 10
@@ -127,6 +129,25 @@ func (t *table) tenths(key string, hi int) int {
 	}
 
 	return 0
+}
+
+// factor takes a correction factor, which must be there.
+func (t *table) factor(key string) float64 {
+	value, ok := t.take(key)
+
+	factor, isFloat := value.(float64)
+	if whole, isInt := value.(int64); isInt {
+		factor, isFloat = float64(whole), true
+	}
+
+	switch {
+	case !ok:
+		t.problemf("%s is missing", key)
+	case !isFloat || !job.ValidFactor(factor):
+		t.problemf("%s must be a number from %g to %g", key, job.MinFactor, job.MaxFactor)
+	}
+
+	return factor
 }
 
 // finish reports the keys that nothing took, and returns all problems.

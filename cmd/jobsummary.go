@@ -28,16 +28,39 @@ type JobSummary struct {
 	Rotate           float64          `json:"rotate_deg"` // clockwise
 	Offset           Offset           `json:"offset_mm"`
 	Copies           Copies           `json:"copies"`
-	Gap              float64          `json:"gap_mm"`             // between copies
-	Size             Size             `json:"size_mm"`            // of all copies together
-	Skipped          Skipped          `json:"skipped"`            // what of the artwork is left out
-	LeftOut          []LeftOut        `json:"left_out,omitempty"` // the shapes that no pass selects
-	Joined           Joined           `json:"joined"`             // the open lines that were joined
-	JoiningOff       bool             `json:"joining_off"`        // by --no-join
-	Dropped          int              `json:"dropped"`            // duplicate shapes that are left out
-	Tools            []Tool           `json:"tools,omitempty"`    // what the holders have; not known in a dry run
-	StartingPosition string           `json:"starting_position"`  // what the user must know about it
+	Gap              float64          `json:"gap_mm"`               // between copies
+	Size             Size             `json:"size_mm"`              // of all copies together
+	Correction       *Scaling         `json:"correction,omitempty"` // of the scale, if any
+	Material         *Material        `json:"material,omitempty"`   // the least that the job needs, if it says
+	Skipped          Skipped          `json:"skipped"`              // what of the artwork is left out
+	LeftOut          []LeftOut        `json:"left_out,omitempty"`   // the shapes that no pass selects
+	Joined           Joined           `json:"joined"`               // the open lines that were joined
+	JoiningOff       bool             `json:"joining_off"`          // by --no-join
+	Dropped          int              `json:"dropped"`              // duplicate shapes that are left out
+	Tools            []Tool           `json:"tools,omitempty"`      // what the holders have; not known in a dry run
+	StartingPosition string           `json:"starting_position"`    // what the user must know about it
 	Warnings         sealeye.Warnings `json:"warnings"`
+}
+
+// Scaling is what lengths are multiplied by, across and down.
+type Scaling struct {
+	Across float64 `json:"across"`
+	Down   float64 `json:"down"`
+}
+
+// Material is the smallest material for a job, and the common paper that fits.
+type Material struct {
+	Width  float64 `json:"width_mm"`
+	Height float64 `json:"height_mm"`
+	Paper  string  `json:"paper"`
+}
+
+// addArtwork adds what the artwork file tells about a job that was made from it. Left out are its shapes
+// that no pass has.
+func addArtwork(s *JobSummary, art artwork.Artwork, leftOut []artwork.Shape) {
+	s.Warnings = art.Warnings
+	s.LeftOut = countLeftOut(leftOut)
+	s.Skipped = Skipped{Hidden: art.Hidden, Unpainted: art.Unpainted}
 }
 
 // PassSummary is what one pass of a job will do, with its final settings.
@@ -139,6 +162,11 @@ func newJobSummary(j job.Job) JobSummary {
 		StartingPosition: strings.ReplaceAll(startingPosition, "\n", " "),
 	}
 
+	if !j.Correction.IsNone() {
+		factors := Scaling(j.Correction.Factors())
+		summary.Correction = &factors
+	}
+
 	var cleanup job.Cleanup
 
 	for _, pass := range j.Passes {
@@ -167,6 +195,17 @@ func roundLength(length float64) float64 {
 
 // decimal writes a length with as many digits as it needs.
 func decimal(length float64) string { return strconv.FormatFloat(length, 'f', -1, 64) }
+
+// writeScaleAndMaterial prints the scale correction and the material, if there is anything to say.
+func (s JobSummary) writeScaleAndMaterial(line func(label, format string, args ...any)) {
+	if c := s.Correction; c != nil {
+		line("Correction", "%s across, %s down", decimal(c.Across), decimal(c.Down))
+	}
+
+	if m := s.Material; m != nil {
+		line("Material", "at least %s x %s mm: %s", decimal(m.Width), decimal(m.Height), m.Paper)
+	}
+}
 
 // WriteText prints the passes, what they share, and what the user should know before the job starts.
 func (s JobSummary) WriteText(w io.Writer) error {
@@ -211,6 +250,8 @@ func (s JobSummary) WriteText(w io.Writer) error {
 	}
 
 	line("Size", "%s x %s mm", decimal(s.Size.Width), decimal(s.Size.Height))
+
+	s.writeScaleAndMaterial(line)
 
 	if skipped := s.Skipped.text(); skipped != "" {
 		line("Skipped", "%s", skipped)

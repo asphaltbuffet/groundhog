@@ -145,7 +145,7 @@ func (l link) send(ctx context.Context, j job.Job) error {
 
 		for _, shape := range pass.Shapes {
 			for range pass.Repeat {
-				if err := l.do(ctx, stroke(shape)); err != nil {
+				if err := l.do(ctx, stroke(j.Correction.Shape(shape))); err != nil {
 					return err
 				}
 			}

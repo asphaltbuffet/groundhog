@@ -31,7 +31,7 @@ func TestRunSendsALongStrokeWithoutWaiting(t *testing.T) {
 		wave = append(wave, job.Point{X: float64(100 + i%2), Y: float64(i) / 2})
 	}
 
-	long, err := job.New(mat, job.Placement{}, []job.Shape{wave}, []job.Pass{{
+	long, err := job.New(mat, job.Placement{}, job.Correction{}, []job.Shape{wave}, []job.Pass{{
 		Tool: job.Pen(), Force: 10, Speed: 10, Repeat: 2, Shapes: []job.Shape{wave},
 	}}, nil)
 	require.NoError(t, err)

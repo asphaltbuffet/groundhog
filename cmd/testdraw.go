@@ -13,7 +13,6 @@ import (
 
 	"github.com/asphaltbuffet/sealeye"
 
-	"github.com/asphaltbuffet/groundhog/internal/artwork"
 	"github.com/asphaltbuffet/groundhog/internal/config"
 	"github.com/asphaltbuffet/groundhog/internal/job"
 )
@@ -202,12 +201,12 @@ checks the job and shows the summary, which needs no cutter.
 
 			testJob, err := newPenJob(streams, in, "a test drawing", job.Placement{}, sample, []passRequest{
 				{preset: in.Preset, overrides: in.Overrides, pass: job.Pass{Shapes: sample}},
-			}, nil)
+			}, nil, savedCorrection)
 			if err != nil {
 				return nil, err
 			}
 
-			return runner.run(ctx, streams, testJob, artwork.Artwork{}, nil, in.Run)
+			return runner.run(ctx, streams, testJob, newJobSummary(testJob), in.Run)
 		},
 	}
 }

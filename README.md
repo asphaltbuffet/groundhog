@@ -138,9 +138,21 @@ groundhog test draw --preset pen
 groundhog draw card.svg --preset pen
 ```
 
+### Calibration
+
+If sizes come out wrong, draw two 200 mm lines on material of at least 210 x 210 mm, then enter the measured
+lengths when asked:
+
+```sh
+groundhog calibrate --preset pen
+```
+
+To enter them later without drawing again, use `groundhog calibrate --measured 199.5,200.3`. The correction
+applies to every other job.
+
 ### Scripts
 
-`draw` and `test draw` ask before anything moves. `--yes` starts without asking, and still makes every check.
+`draw`, `test draw` and `calibrate` ask before anything moves. `--yes` starts without asking, and still makes every check.
 `--json` prints results as JSON.
 
 ```sh
@@ -151,12 +163,14 @@ groundhog draw card.svg --preset pen --yes --json
 
 groundhog's config folder is `$XDG_CONFIG_HOME/groundhog`, or `~/.config/groundhog` if that variable isn't set.
 groundhog never writes `config.toml`. It only adds to the
-presets when you run `groundhog presets init`, which never overwrites a file.
+presets when you run `groundhog presets init`, which never overwrites a file, and writes `calibration.toml` when
+you run `groundhog calibrate`.
 
-| Path              | Holds                                |
-|-------------------|--------------------------------------|
-| `config.toml`     | settings for every job; optional     |
-| `presets/*.toml`  | one material preset each             |
+| Path               | Holds                              |
+|--------------------|------------------------------------|
+| `config.toml`      | settings for every job; optional   |
+| `presets/*.toml`   | one material preset each           |
+| `calibration.toml` | the scale correction; optional     |
 
 `config.toml` has two keys:
 

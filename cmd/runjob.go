@@ -14,7 +14,6 @@ import (
 
 	"github.com/asphaltbuffet/sealeye"
 
-	"github.com/asphaltbuffet/groundhog/internal/artwork"
 	"github.com/asphaltbuffet/groundhog/internal/cutter"
 	"github.com/asphaltbuffet/groundhog/internal/firmware"
 	"github.com/asphaltbuffet/groundhog/internal/job"
@@ -49,19 +48,13 @@ type jobRunner struct {
 	record firmware.Record
 }
 
-// run checks the cutter, asks the user, and does the job. A dry run only returns the summary. The
-// artwork is what the job was made from, if it was made from a file, and left out are its shapes that no pass has.
+// run checks the cutter, asks the user, and does the job. The summary describes the job, and a dry run
+// only returns it.
 //
 // The summary of a real run goes to stderr, above the question. It is the result only for JSON.
 func (r jobRunner) run(
-	ctx context.Context, streams *sealeye.IO, j job.Job, art artwork.Artwork, leftOut []artwork.Shape,
-	opts runOptions,
+	ctx context.Context, streams *sealeye.IO, j job.Job, summary JobSummary, opts runOptions,
 ) (*JobSummary, error) {
-	summary := newJobSummary(j)
-	summary.Warnings = art.Warnings
-	summary.LeftOut = countLeftOut(leftOut)
-	summary.Skipped = Skipped{Hidden: art.Hidden, Unpainted: art.Unpainted}
-
 	// Saved before the cutter is used, so that a file that can't be written stops the job.
 	if opts.Picture != "" {
 		if err := savePicture(streams.Files, opts.Picture, j); err != nil {
