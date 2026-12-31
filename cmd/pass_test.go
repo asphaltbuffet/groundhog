@@ -229,3 +229,44 @@ func TestPassIdenticalOnceJoined(t *testing.T) {
 	require.Equal(t, 0, got.Code, got.Stderr)
 	assert.Contains(t, got.Stdout, "passes 1 and 2 have identical shapes (1 here)")
 }
+
+func TestPassBackslashBeforeEquals(t *testing.T) {
+	t.Parallel()
+
+	for written, name := range map[string]string{
+		`Finish\\`:   `Finish\`,
+		`a\b`:        `a\b`,
+		`a\\b`:       `a\\b`,
+		`a\\\=b`:     `a\=b`,
+		`Finish\\\\`: `Finish\\`,
+	} {
+		svg := inkscape + inkLayer("a", name, redSquare) + blueSquare + `</svg>`
+		got := passDryRun(t, svg, "--pass layer:"+written+"=gel")
+
+		require.Equal(t, 0, got.Code, "%s: %s", written, got.Stderr)
+		assert.Contains(t, got.Stdout, "  Selects     layer:"+name+"\n", written)
+	}
+}
+
+// The ids that groundhog gives to layers without one begin this way, but a file's own may too.
+func TestPassAuthoredID(t *testing.T) {
+	t.Parallel()
+
+	svg := svgFile(`<g id="groundhog-layer-0">` + redSquare + `</g>` + blueSquare)
+
+	assert.Equal(t, []string{redStroke}, moves(sendPasses(t, svg, "--pass layer:groundhog-layer-0=gel")))
+}
+
+// Each pass has the line at 0.001, which is close enough to its other one to be dropped as a duplicate.
+func TestPassIdenticalAmongNearDuplicates(t *testing.T) {
+	t.Parallel()
+
+	line := func(color, y string) string {
+		return `<line stroke="` + color + `" x2="10" y1="` + y + `" y2="` + y + `"/>`
+	}
+	svg := svgFile(line("red", "0") + line("red", "0.001") + line("blue", "0.002") + line("blue", "0.001"))
+	got := passDryRun(t, svg, "--pass red=gel --pass blue=gel")
+
+	require.Equal(t, 0, got.Code, got.Stderr)
+	assert.Contains(t, got.Stdout, "passes 1 and 2 have identical shapes (1 here)")
+}

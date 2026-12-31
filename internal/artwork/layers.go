@@ -17,14 +17,14 @@ const (
 )
 
 // nameLayers gives an id to every Inkscape layer that has none, because the library only tells groups apart
-// by their ids. It returns the document to use.
-func nameLayers(doc *roxmltree.Document, text string) (*roxmltree.Document, error) {
+// by their ids. It returns the document to use, and the ids that it gave.
+func nameLayers(doc *roxmltree.Document, text string) (*roxmltree.Document, map[string]bool, error) {
 	var at []idPlace
 
 	// A style sheet may select by id, so one that is added could change what is shown.
 	for node := range doc.RootElement().Descendants() {
 		if node.IsElement() && node.TagName().Name() == styleName {
-			return doc, nil
+			return doc, nil, nil
 		}
 	}
 
@@ -36,13 +36,14 @@ func nameLayers(doc *roxmltree.Document, text string) (*roxmltree.Document, erro
 	}
 
 	if len(at) == 0 {
-		return doc, nil
+		return doc, nil, nil
 	}
 
 	var (
 		named   strings.Builder
 		done, n int
 		taken   = ids(doc.RootElement())
+		given   = map[string]bool{}
 	)
 
 	for _, place := range at {
@@ -59,13 +60,16 @@ func nameLayers(doc *roxmltree.Document, text string) (*roxmltree.Document, erro
 
 		named.WriteString(text[done:pos])
 		fmt.Fprintf(&named, format, givenID, n)
+		given[givenID+strconv.Itoa(n)] = true
 		done = pos
 		n++
 	}
 
 	named.WriteString(text[done:])
 
-	return parseText(named.String())
+	doc, err := parseText(named.String())
+
+	return doc, given, err
 }
 
 // ids returns the ids that the file has.
@@ -97,8 +101,8 @@ func placeForID(node roxmltree.Node) idPlace {
 	return idPlace{pos: node.Range().Start, empty: false}
 }
 
-// layers returns the named groups of a file by their ids.
-func layers(root roxmltree.Node) map[string]*Layer {
+// layers returns the named groups of a file by their ids. Those that groundhog gave are not the groups' own.
+func layers(root roxmltree.Node, given map[string]bool) map[string]*Layer {
 	byID := map[string]*Layer{}
 
 	for node := range root.Descendants() {
@@ -112,7 +116,7 @@ func layers(root roxmltree.Node) map[string]*Layer {
 		}
 
 		own := id
-		if strings.HasPrefix(id, givenID) {
+		if given[id] {
 			own = ""
 		}
 

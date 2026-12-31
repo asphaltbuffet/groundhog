@@ -28,17 +28,12 @@ type passFlag struct {
 func (p *passFlag) UnmarshalText(text []byte) error {
 	flag := passFlag{text: string(text)}
 
-	// The first "=" that has no "\" before it ends the shapes.
-	end := 0
-	for end < len(flag.text) && (flag.text[end] != '=' || end > 0 && flag.text[end-1] == '\\') {
-		end++
-	}
-
-	if end == len(flag.text) {
+	selects, rest, found := cutShapes(flag.text)
+	if !found {
 		return errors.New("must be SHAPES=PRESET[,SETTING=N...], such as red=pen or layer:Outline=pen,force=12")
 	}
 
-	flag.selects = strings.ReplaceAll(flag.text[:end], `\=`, "=")
+	flag.selects = selects
 
 	if name, ok := strings.CutPrefix(flag.selects, layerPrefix); ok && name != "" {
 		flag.layer = name
@@ -46,7 +41,7 @@ func (p *passFlag) UnmarshalText(text []byte) error {
 		return fmt.Errorf("%q isn't a CSS color name, a hex color such as #ff0000 or layer:NAME", flag.selects)
 	}
 
-	preset, settings, more := strings.Cut(flag.text[end+1:], ",")
+	preset, settings, more := strings.Cut(rest, ",")
 	if preset == "" {
 		return errors.New("names no preset after the \"=\"")
 	}
@@ -64,6 +59,30 @@ func (p *passFlag) UnmarshalText(text []byte) error {
 	*p = flag
 
 	return nil
+}
+
+// cutShapes splits a --pass at the "=" that ends the shapes. Right before an "=", two backslashes stand for
+// one, and one more makes the "=" part of a name. Other backslashes are as they are.
+func cutShapes(text string) (string, string, bool) {
+	var shapes strings.Builder
+
+	for {
+		before, after, found := strings.Cut(text, "=")
+		if !found {
+			return "", "", false
+		}
+
+		name := strings.TrimRight(before, `\`)
+		slashes := len(before) - len(name)
+		shapes.WriteString(name + strings.Repeat(`\`, slashes/2)) //nolint:mnd // each pair stands for one
+
+		if slashes%2 == 0 {
+			return shapes.String(), after, true
+		}
+
+		shapes.WriteString("=")
+		text = after
+	}
 }
 
 // read reads one setting of a pass, such as force=12.

@@ -34,7 +34,7 @@ const (
 // top-left corner of their bounding box in place; the page's size is not. Scaling happens here, so that
 // curves are as close to their lines at the finished size as they should be.
 func ReadSVG(data []byte, scale float64) (Artwork, error) {
-	doc, err := parseXML(data)
+	doc, given, err := parseXML(data)
 	if err != nil {
 		return Artwork{}, err
 	}
@@ -53,7 +53,7 @@ func ReadSVG(data []byte, scale float64) (Artwork, error) {
 		return Artwork{}, fmt.Errorf("reading the SVG: %w", err)
 	}
 
-	r := reader{mmPerPixel: mmPerInch / dpi * scale, scale: scale, named: layers(doc.RootElement())}
+	r := reader{mmPerPixel: mmPerInch / dpi * scale, scale: scale, named: layers(doc.RootElement(), given)}
 	r.corner = job.Point{X: math.Inf(1), Y: math.Inf(1)}
 	r.ownCorner = r.corner
 	r.group(tree.Root())
@@ -85,21 +85,21 @@ func ReadSVG(data []byte, scale float64) (Artwork, error) {
 	return art, nil
 }
 
-func parseXML(data []byte) (*roxmltree.Document, error) {
+func parseXML(data []byte) (*roxmltree.Document, map[string]bool, error) {
 	if bytes.HasPrefix(data, []byte{0x1f, 0x8b}) {
 		var err error
 		if data, err = svg.DecompressSVGZ(data); err != nil {
-			return nil, fmt.Errorf("reading the compressed SVG: %w", err)
+			return nil, nil, fmt.Errorf("reading the compressed SVG: %w", err)
 		}
 	}
 
 	if !utf8.Valid(data) {
-		return nil, errors.New("reading the SVG: it isn't UTF-8 text")
+		return nil, nil, errors.New("reading the SVG: it isn't UTF-8 text")
 	}
 
 	doc, err := parseText(string(data))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	return nameLayers(doc, string(data))

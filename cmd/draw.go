@@ -55,7 +55,7 @@ checks the job and shows the summary, which needs no cutter.
 
 --pass SHAPES=PRESET[,SETTING=N...], instead of --preset, draws the shapes of one color or layer with a
 preset of their own; repeat it for more passes, which run in the order given. SHAPES is a CSS color name, a
-hex color or layer:NAME, with "=" in a name written "\=". A shape's color is its stroke's, or else its fill's.
+hex color or layer:NAME, with "=" in a name written "\=", and a "\" just before an "=" written "\\". A shape's color is its stroke's, or else its fill's.
 A layer includes everything nested in it, and can be an Inkscape layer's name or a group's id. SETTING is
 force, speed or repeat. Shapes that no pass selects are left out, and faint gray in the picture.
 

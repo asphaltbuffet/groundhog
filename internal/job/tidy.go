@@ -71,37 +71,13 @@ const identical = 0.001
 
 // unique returns the items without those whose shape an earlier one has.
 func unique[T any](items []T, shapeOf func(T) Shape) []T {
-	type key struct {
-		points int
-		x, y   int // where the middle of the shape is
-	}
-
-	// Between identical shapes the middle differs by at most half a cell, so rounding puts them in the same
-	// cell or the next.
-	const cellSize = 2 * identical
-
 	var kept []T
 
-	seen := map[key][]Shape{}
+	seen := shapeSet{}
 
 	for _, item := range items {
-		shape := plain(shapeOf(item))
-		lo, hi := Bounds([]Shape{shape})
-		x := int(math.Floor((lo.X/2 + hi.X/2) / cellSize))
-		y := int(math.Floor((lo.Y/2 + hi.Y/2) / cellSize))
-		equal := func(other Shape) bool { return sameShape(shape, other) }
-
-		duplicate := false
-
-		for dx := -1; dx <= 1; dx++ {
-			for dy := -1; dy <= 1; dy++ {
-				duplicate = duplicate || slices.ContainsFunc(seen[key{len(shape), x + dx, y + dy}], equal)
-			}
-		}
-
-		if !duplicate {
-			own := key{len(shape), x, y}
-			seen[own] = append(seen[own], shape)
+		if shape := shapeOf(item); !seen.has(shape) {
+			seen.add(shape)
 			kept = append(kept, item)
 		}
 	}
@@ -109,12 +85,67 @@ func unique[T any](items []T, shapeOf func(T) Shape) []T {
 	return kept
 }
 
-// Shared returns how many of the shapes are identical to one of the others, in either direction.
-func Shared(others, shapes []Shape) int {
-	itself := func(s Shape) Shape { return s }
-	others, shapes = unique(others, itself), unique(shapes, itself)
+// shapeSet finds identical shapes, by where the middle of each one is.
+type shapeSet map[shapeKey][]Shape
 
-	return len(others) + len(shapes) - len(unique(slices.Concat(others, shapes), itself))
+type shapeKey struct {
+	points int
+	x, y   int // where the middle of the shape is
+}
+
+// Between identical shapes the middle differs by at most half a cell, so rounding puts them in the same
+// cell or the next.
+const shapeCell = 2 * identical
+
+// place returns a shape as it is compared, and its cell.
+func place(shape Shape) (Shape, shapeKey) {
+	shape = plain(shape)
+	lo, hi := Bounds([]Shape{shape})
+
+	return shape, shapeKey{
+		len(shape), int(math.Floor((lo.X/2 + hi.X/2) / shapeCell)), int(math.Floor((lo.Y/2 + hi.Y/2) / shapeCell)),
+	}
+}
+
+func (s shapeSet) add(shape Shape) {
+	shape, key := place(shape)
+	s[key] = append(s[key], shape)
+}
+
+// has reports whether the set has a shape identical to this one.
+func (s shapeSet) has(shape Shape) bool {
+	shape, key := place(shape)
+	equal := func(other Shape) bool { return sameShape(shape, other) }
+
+	for dx := -1; dx <= 1; dx++ {
+		for dy := -1; dy <= 1; dy++ {
+			if slices.ContainsFunc(s[shapeKey{key.points, key.x + dx, key.y + dy}], equal) {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+// Shared returns how many of the shapes are identical to one of the others, in either direction. Identical
+// ones among them count once.
+func Shared(others, shapes []Shape) int {
+	all, counted := shapeSet{}, shapeSet{}
+	for _, other := range others {
+		all.add(other) // even duplicates, which may each be identical to different shapes
+	}
+
+	count := 0
+
+	for _, shape := range shapes {
+		if all.has(shape) && !counted.has(shape) {
+			counted.add(shape)
+			count++
+		}
+	}
+
+	return count
 }
 
 // sharp is how far off the line between its neighbors a point must be to be on no straight run.
