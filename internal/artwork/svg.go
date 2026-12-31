@@ -67,12 +67,13 @@ func ReadSVG(data []byte, scale float64) (Artwork, error) {
 
 	size := tree.Size()
 	art := Artwork{
-		Shapes:    r.shapes,
-		Width:     round(float64(size.Width()) * mmPerInch / dpi),
-		Height:    round(float64(size.Height()) * mmPerInch / dpi),
-		Hidden:    r.hidden,
-		Unpainted: r.unpainted,
-		Problems:  r.problems(),
+		Shapes:     r.shapes,
+		LayerNames: layerNames(doc.RootElement()),
+		Width:      round(float64(size.Width()) * mmPerInch / dpi),
+		Height:     round(float64(size.Height()) * mmPerInch / dpi),
+		Hidden:     r.hidden,
+		Unpainted:  r.unpainted,
+		Problems:   r.problems(),
 	}
 	art.Warnings = append(art.Warnings, page.warnings(art.Width, art.Height)...)
 

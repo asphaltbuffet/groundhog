@@ -15,6 +15,9 @@ type Artwork struct {
 	// Shapes are everything visible, where it is on the page.
 	Shapes []Shape
 
+	// LayerNames are the names of the file's Inkscape layers, those without a visible shape too.
+	LayerNames map[string]bool
+
 	// Width and Height are the size of the page.
 	Width, Height float64
 

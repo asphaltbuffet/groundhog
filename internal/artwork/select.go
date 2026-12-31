@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"image/color"
-	"slices"
 	"strings"
 
 	"golang.org/x/image/colornames"
@@ -44,10 +43,10 @@ func (a Artwork) WithColor(color string) []int {
 }
 
 // InLayer returns which shapes are in a layer of the given name, at any depth, and how many layers those
-// are. Inkscape layers of that name are looked for first, and only without one the groups with that id.
+// are. Inkscape layers of that name are looked for first, and only if the file has none, the groups with that id.
 func (a Artwork) InLayer(name string) ([]int, int) {
 	matches := func(layer *Layer) bool { return layer.Inkscape && layer.Name == name }
-	if !slices.ContainsFunc(a.Shapes, func(s Shape) bool { return slices.ContainsFunc(s.Layers, matches) }) {
+	if !a.LayerNames[name] {
 		matches = func(layer *Layer) bool { return layer.ID == name }
 	}
 

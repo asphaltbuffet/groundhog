@@ -4,6 +4,7 @@ package job
 
 import (
 	"cmp"
+	"fmt"
 	"math"
 	"slices"
 )
@@ -132,8 +133,15 @@ func (s shapeSet) has(shape Shape) bool {
 // ones among them count once.
 func Shared(others, shapes []Shape) int {
 	all, counted := shapeSet{}, shapeSet{}
+	added := map[string]bool{}
+
+	// Near duplicates may each be identical to different shapes, so only exact repeats are left out, which
+	// would make this slow.
 	for _, other := range others {
-		all.add(other) // even duplicates, which may each be identical to different shapes
+		if exact := fmt.Sprint(other); !added[exact] {
+			added[exact] = true
+			all.add(other)
+		}
 	}
 
 	count := 0

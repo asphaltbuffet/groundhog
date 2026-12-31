@@ -41,7 +41,8 @@ where it is on the page. The page's top-left corner is that of the cutting area.
 
 --scale makes the artwork larger or smaller, and --rotate turns it clockwise. Both keep the top-left corner
 of the box around everything visible where it is. --offset then moves it. --copies 3x2 draws it in 3 columns
-and 2 rows, --gap millimeters apart, finishing one copy before the next.
+and 2 rows, --gap millimeters apart, finishing one copy before the next. With --pass, each pass
+finishes on every copy before the next pass begins.
 
 Open lines whose ends meet within 0.05 mm are drawn as one if they have the same color and layer, unless
 three or more ends meet there, or --no-join turns this off. Identical shapes, even if drawn the other way

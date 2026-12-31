@@ -21,11 +21,8 @@ const (
 func nameLayers(doc *roxmltree.Document, text string) (*roxmltree.Document, map[string]bool, error) {
 	var at []idPlace
 
-	// A style sheet may select by id, so one that is added could change what is shown.
-	for node := range doc.RootElement().Descendants() {
-		if node.IsElement() && node.TagName().Name() == styleName {
-			return doc, nil, nil
-		}
+	if selectsByID(doc.RootElement()) {
+		return doc, nil, nil
 	}
 
 	for node := range doc.RootElement().Descendants() {
@@ -70,6 +67,31 @@ func nameLayers(doc *roxmltree.Document, text string) (*roxmltree.Document, map[
 	doc, err := parseText(named.String())
 
 	return doc, given, err
+}
+
+// selectsByID reports whether a style sheet could select an id that groundhog adds, which could change what
+// is shown. It can with an attribute selector, with an escape that hides one, or by naming the id.
+func selectsByID(root roxmltree.Node) bool {
+	for style := range root.Descendants() {
+		if !style.IsElement() || style.TagName().Name() != styleName {
+			continue
+		}
+
+		var sheet strings.Builder
+
+		for node := range style.Descendants() {
+			if node.IsText() {
+				text, _ := node.Text()
+				sheet.WriteString(text)
+			}
+		}
+
+		if strings.ContainsAny(sheet.String(), `[\`) || strings.Contains(sheet.String(), givenID) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // ids returns the ids that the file has.
@@ -143,6 +165,21 @@ func layers(root roxmltree.Node, given map[string]bool) map[string]*Layer {
 	}
 
 	return byID
+}
+
+// layerNames returns the names of all Inkscape layers, hidden ones too.
+func layerNames(root roxmltree.Node) map[string]bool {
+	names := map[string]bool{}
+
+	for node := range root.Descendants() {
+		if node.IsElement() && node.TagName().Name() == "g" {
+			if name := layerName(node); name != "" {
+				names[name] = true
+			}
+		}
+	}
+
+	return names
 }
 
 // layerName returns the name of an Inkscape layer, or "" for anything else.

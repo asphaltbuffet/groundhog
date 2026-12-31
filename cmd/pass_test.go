@@ -60,11 +60,18 @@ func TestPassOrderAndSettings(t *testing.T) {
 
 	sent := sendPasses(t, svgFile(redSquare+blueSquare), "--pass blue=gel,force=5", "--pass #F00=gel,speed=3")
 
-	assert.Equal(t, []string{blueStroke, redStroke}, moves(sent))
+	// The force, the speed and the start of each stroke, as they were sent.
+	var got []string
 
-	all := strings.Join(sent, "\n")
-	assert.Contains(t, all, "FX5,1")
-	assert.Contains(t, all, "!3,1")
+	for token := range strings.FieldsSeq(strings.Join(sent, " ")) {
+		if strings.HasPrefix(token, "FX") || strings.HasPrefix(token, "!") || strings.HasPrefix(token, "M") {
+			got = append(got, token)
+		}
+	}
+
+	// The preset has force 10 and speed 12, which each pass keeps unless it says otherwise. The last move is
+	// the one home.
+	assert.Equal(t, []string{"FX5,1", "!12,1", "M0,400", "FX10,1", "!3,1", "M0,0", "M0,0"}, got)
 }
 
 func passDryRun(t *testing.T, svg, flags string) sealeyetest.Result {
@@ -269,4 +276,30 @@ func TestPassIdenticalAmongNearDuplicates(t *testing.T) {
 
 	require.Equal(t, 0, got.Code, got.Stderr)
 	assert.Contains(t, got.Stdout, "passes 1 and 2 have identical shapes (1 here)")
+}
+
+// A layer's name comes before an id even if the layer is hidden, so that it can't pick another one.
+func TestPassHiddenLayerName(t *testing.T) {
+	t.Parallel()
+
+	hidden := inkscape + `<g display="none">` + inkLayer("a", "Cut", redSquare) + `</g>`
+
+	for name, svg := range map[string]string{
+		"a layer's id": hidden + inkLayer("Cut", "Other", blueSquare) + `</svg>`,
+		"a group's id": hidden + `<g id="Cut">` + blueSquare + `</g>` + redSquare + `</svg>`,
+	} {
+		got := passDryRun(t, svg, "--pass layer:Cut=gel")
+
+		assert.NotEqual(t, 0, got.Code, name)
+		assert.Contains(t, got.Stderr, "selects nothing", name)
+	}
+}
+
+func TestPassUnnamedLayerWithStyleSheet(t *testing.T) {
+	t.Parallel()
+
+	svg := inkscape + `<style>rect { stroke-width: 2 }</style>` +
+		`<g inkscape:groupmode="layer" inkscape:label="Cut">` + redSquare + `</g>` + blueSquare + `</svg>`
+
+	assert.Equal(t, []string{redStroke}, moves(sendPasses(t, svg, "--pass layer:Cut=gel")))
 }
