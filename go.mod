@@ -6,7 +6,7 @@ require (
 	github.com/BurntSushi/toml v1.6.0
 	github.com/asphaltbuffet/sealeye v0.3.0
 	github.com/stretchr/testify v1.12.1
-	github.com/xo/okage v0.28.0
+	github.com/xo/okage v0.28.2
 	golang.org/x/image v0.49.0
 	golang.org/x/sys v0.51.0
 )
